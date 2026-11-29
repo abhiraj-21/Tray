@@ -51,6 +51,10 @@ Also:
   - while a nudge banner is showing → dismiss it;
   - while collapsed and music is playing → skip track.
 
+## Feature requests
+
+Need something Tray doesn't do yet? Tell me what you'd like by [opening an issue](https://github.com/abhiraj-21/Tray/issues/new) and I'll implement the requested features in upcoming releases.
+
 ## Requirements
 
 - macOS **14.4 or later** (per-app volume uses CoreAudio process taps introduced in 14.4). Best on a notched MacBook; other displays get a centered pill at the top of the screen.
