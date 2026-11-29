@@ -8,7 +8,7 @@ Built with **Swift, SwiftUI and AppKit** as a plain **Swift Package** — no Xco
 
 | Tab | What it does |
 | --- | --- |
-| **Music** | Apple Music now-playing card: artwork, title, artist, album, progress scrubbing, play/pause, next, previous. |
+| **Music** | Three views. **Now Playing:** artwork, title, artist, album, the playlist it's from, progress scrubbing, play/pause, next, previous, plus shuffle and repeat buttons. **Search:** type to search your library and every playlist, click a result to play it (it plays inside the playlist it was found in, so the sequence continues from there). **Playlists:** pick a playlist to play it, with a **In order / Shuffle** switch that sets how it plays. |
 | **Volume Mixer** | Lists apps that are playing audio and gives each its own volume slider and mute toggle (CoreAudio process taps, macOS 14.4+). |
 | **Tasks** | Apple Reminders via EventKit (view, check off, add) plus a quick local to-do list saved as JSON. |
 | **Habit Nudges** | Custom recurring reminders — interval based ("Drink water" every 35 min) or time based ("Go to gym" daily at 16:00). Pick an emoji for each nudge (presets, any emoji you type, or automatic from the title). Shown as a banner on the notch; dismiss with a click or swipe. |
@@ -46,7 +46,7 @@ Also:
 - **Hover** the notch (or click it) to expand; move away to collapse. Pin it open from Settings or the menu bar item.
 - **Two-finger horizontal swipe** on the notch:
   - on the tab icons → previous/next tab;
-  - on the Music tab → previous/next track;
+  - on the Music tab's Now Playing view → previous/next track;
   - on any other tab → previous/next tab;
   - while a nudge banner is showing → dismiss it;
   - while collapsed and music is playing → skip track.
@@ -76,7 +76,7 @@ open Tray.app
 
 Tray is an "accessory" app: it has no Dock icon. Use its menu bar item (top right) to open Tray, jump to Settings or quit.
 
-Developer aids: `swift run Tray --snapshot <folder>` renders the collapsed notch and every tab to PNG files without needing any screen-recording permission, and `swift run Tray --watch-downloads <folder>` prints the live progress values the notch bar is bound to (set `TRAY_DOWNLOADS_DIR` to point the app at another folder for testing).
+Developer aids: `swift run Tray --music-test <query>` runs the read-only Music search and playlist calls against the running Music app, `swift run Tray --snapshot <folder>` renders the collapsed notch and every tab to PNG files without needing any screen-recording permission, and `swift run Tray --watch-downloads <folder>` prints the live progress values the notch bar is bound to (set `TRAY_DOWNLOADS_DIR` to point the app at another folder for testing).
 
 ## Privacy permissions
 
@@ -123,6 +123,7 @@ Sources/Tray/
 
 ## Limitations
 
+- Music search covers songs in your library and in your playlists (Apple Music's scripting interface can't search the full streaming catalog; add a song to a playlist to find it here).
 - Per-app volume is limited to 100% (no boost) and works on the default output device.
 - Tray is ad-hoc signed, not notarized; see the first-launch note below.
 - Download progress is only as accurate as what the downloading app reports; if it reports no total size, the bar shows its idle track instead of a percentage.

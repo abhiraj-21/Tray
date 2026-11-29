@@ -2,8 +2,6 @@ import SwiftUI
 
 struct MusicView: View {
     @ObservedObject var music: MusicController
-    @State private var scrubValue: Double = 0
-    @State private var isScrubbing = false
 
     var body: some View {
         if !music.isRunning {
@@ -15,12 +13,63 @@ struct MusicView: View {
         } else if music.automationDenied {
             EmptyState(symbol: "lock.shield",
                        text: "Allow Tray to control Music in\nSystem Settings → Privacy & Security → Automation")
-        } else if !music.hasTrack {
-            EmptyState(symbol: "play.circle", text: "Nothing is playing in Music")
+        } else {
+            VStack(spacing: 8) {
+                sectionBar
+                Group {
+                    switch music.section {
+                    case .nowPlaying: NowPlayingSection(music: music)
+                    case .search: SearchSection(music: music)
+                    case .playlists: PlaylistsSection(music: music)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .onChange(of: music.section) { _, new in
+                if new == .playlists { music.loadPlaylists() }
+            }
+        }
+    }
+
+    private var sectionBar: some View {
+        HStack(spacing: 4) {
+            ForEach(MusicSection.allCases) { section in
+                Button { music.section = section } label: {
+                    Text(section.rawValue)
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .foregroundStyle(music.section == section ? Color.white : Color.white.opacity(0.55))
+                        .background(Capsule().fill(Color.white.opacity(music.section == section ? 0.2 : 0)))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+// MARK: - Now playing
+
+private struct NowPlayingSection: View {
+    @ObservedObject var music: MusicController
+    @State private var scrubValue: Double = 0
+    @State private var isScrubbing = false
+
+    var body: some View {
+        if !music.hasTrack {
+            VStack(spacing: 10) {
+                EmptyState(symbol: "play.circle", text: "Nothing is playing", fill: false)
+                HStack(spacing: 8) {
+                    Button("Search Songs") { music.section = .search }
+                        .buttonStyle(PillButtonStyle(tint: .pink))
+                    Button("Pick a Playlist") { music.section = .playlists }
+                        .buttonStyle(PillButtonStyle())
+                }
+            }
         } else {
             HStack(spacing: 18) {
                 artwork
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(music.title)
                             .font(.system(size: 17, weight: .bold))
@@ -33,6 +82,13 @@ struct MusicView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.white.opacity(0.45))
                             .lineLimit(1)
+                        if !music.currentPlaylistName.isEmpty {
+                            Label(music.currentPlaylistName, systemImage: "music.note.list")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.pink)
+                                .lineLimit(1)
+                                .padding(.top, 2)
+                        }
                     }
                     scrubber
                     controls
@@ -53,7 +109,7 @@ struct MusicView: View {
                 }
             }
         }
-        .frame(width: 150, height: 150)
+        .frame(width: 140, height: 140)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
     }
@@ -81,23 +137,217 @@ struct MusicView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 26) {
+        HStack(spacing: 20) {
             Spacer()
+            Button { music.setShuffle(!music.shuffleEnabled) } label: {
+                Image(systemName: "shuffle")
+                    .foregroundStyle(music.shuffleEnabled ? Color.pink : Color.white.opacity(0.5))
+            }
+            .help(music.shuffleEnabled ? "Shuffle on — click to play in order" : "Playing in order — click to shuffle")
+
             Button { music.previousTrack() } label: { Image(systemName: "backward.fill") }
             Button { music.togglePlayPause() } label: {
                 Image(systemName: music.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 38))
+                    .font(.system(size: 36))
             }
             Button { music.nextTrack() } label: { Image(systemName: "forward.fill") }
+
+            Button { music.cycleRepeat() } label: {
+                Image(systemName: music.repeatMode == .one ? "repeat.1" : "repeat")
+                    .foregroundStyle(music.repeatMode == .off ? Color.white.opacity(0.5) : Color.pink)
+            }
+            .help("Repeat: \(music.repeatMode.rawValue)")
             Spacer()
         }
         .buttonStyle(.plain)
-        .font(.system(size: 18))
+        .font(.system(size: 16))
     }
 
     private func format(_ seconds: Double) -> String {
         guard seconds.isFinite else { return "0:00" }
         let total = Int(seconds)
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+// MARK: - Search
+
+private struct SearchSection: View {
+    @ObservedObject var music: MusicController
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.5))
+                TextField("Search songs, artists or albums", text: $music.query)
+                    .textFieldStyle(.plain)
+                    .onSubmit { music.search(music.query) }
+                    .onChange(of: music.query) { _, _ in music.scheduleSearch() }
+                if music.isSearching {
+                    ProgressView().controlSize(.small)
+                } else if !music.query.isEmpty {
+                    Button { music.query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.4))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .font(.system(size: 13))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.12)))
+
+            if music.searchResults.isEmpty {
+                if music.hasSearched && !music.isSearching {
+                    EmptyState(symbol: "magnifyingglass", text: "No songs found")
+                } else {
+                    EmptyState(symbol: "music.magnifyingglass",
+                               text: "Search your library and playlists.\nClick a result to play it.")
+                }
+            } else {
+                ScrollingList {
+                    ForEach(music.searchResults) { song in
+                        SongRow(song: song) { music.play(song) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct SongRow: View {
+    let song: MusicSong
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: hovering ? "play.fill" : "music.note")
+                    .font(.system(size: 11))
+                    .foregroundStyle(hovering ? Color.pink : Color.white.opacity(0.4))
+                    .frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(song.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                    Text([song.artist, song.album].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.white.opacity(hovering ? 0.14 : 0.06)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+// MARK: - Playlists
+
+private struct PlaylistsSection: View {
+    @ObservedObject var music: MusicController
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Text("Play order")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.55))
+                orderToggle
+                Spacer()
+                if music.isLoadingPlaylists { ProgressView().controlSize(.small) }
+            }
+
+            if music.playlists.isEmpty {
+                EmptyState(symbol: "music.note.list", text: music.isLoadingPlaylists ? "Loading playlists…" : "No playlists found")
+            } else {
+                ScrollingList {
+                    ForEach(music.playlists) { playlist in
+                        PlaylistRow(playlist: playlist,
+                                    isCurrent: playlist.name == music.currentPlaylistName && music.hasTrack) {
+                            music.play(playlist)
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear { music.loadPlaylists() }
+    }
+
+    /// "In order" plays the playlist in sequence; "Shuffle" randomizes it.
+    private var orderToggle: some View {
+        HStack(spacing: 0) {
+            orderButton("In order", symbol: "arrow.right", selected: !music.shuffleEnabled) { music.setShuffle(false) }
+            orderButton("Shuffle", symbol: "shuffle", selected: music.shuffleEnabled) { music.setShuffle(true) }
+        }
+        .padding(2)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
+    }
+
+    private func orderButton(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 10.5, weight: .semibold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .foregroundStyle(selected ? Color.black : Color.white.opacity(0.65))
+                .background(Capsule().fill(selected ? Color.pink : Color.clear))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct PlaylistRow: View {
+    let playlist: MusicPlaylist
+    let isCurrent: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: playlist.id == MusicPlaylist.libraryID ? "music.note.house" : "music.note.list")
+                    .font(.system(size: 12))
+                    .foregroundStyle(isCurrent ? Color.pink : Color.white.opacity(0.55))
+                    .frame(width: 18)
+                Text(playlist.name)
+                    .font(.system(size: 12.5, weight: isCurrent ? .semibold : .medium))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if isCurrent {
+                    EqualizerBars().frame(width: 14, height: 11)
+                } else if hovering {
+                    Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(.pink)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.white.opacity(isCurrent ? 0.16 : (hovering ? 0.14 : 0.06))))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Vertical scrolling list. (`--snapshot` renders without the scroll view, which offscreen rendering can't draw.)
+private struct ScrollingList<Content: View>: View {
+    @ViewBuilder let content: Content
+    private static var isSnapshot: Bool { CommandLine.arguments.contains("--snapshot") }
+
+    var body: some View {
+        if Self.isSnapshot {
+            VStack(spacing: 3) { content; Spacer(minLength: 0) }
+        } else {
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 3) { content }
+            }
+        }
     }
 }

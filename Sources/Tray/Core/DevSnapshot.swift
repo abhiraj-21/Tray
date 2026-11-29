@@ -56,7 +56,15 @@ enum DevSnapshot {
         model.downloads.setPreview(progress: nil)
         render(model, name: "download-unknown", to: directory)
 
+        model.music.setPreview()
         model.layout = .expanded
+        model.tab = .music
+        for section in MusicSection.allCases {
+            model.music.section = section
+            render(model, name: "music-\(section.rawValue.replacingOccurrences(of: " ", with: "-").lowercased())", to: directory)
+        }
+        model.music.section = .nowPlaying
+
         model.tab = .tasks
         model.celebrate()
         render(model, name: "tasks-celebrating", to: directory)

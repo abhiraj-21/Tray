@@ -203,7 +203,7 @@ final class AppModel: ObservableObject {
         case .expanded:
             if inHeader || (tab != .music && !tab.capturesHorizontalSwipes) {
                 shiftTab(by: next ? 1 : -1)
-            } else if tab == .music {
+            } else if tab == .music && music.section == .nowPlaying {
                 next ? music.nextTrack() : music.previousTrack()
             }
         }

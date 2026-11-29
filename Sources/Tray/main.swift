@@ -9,6 +9,14 @@ if let flag = CommandLine.arguments.firstIndex(of: "--snapshot") {
     exit(0)
 }
 
+if let flag = CommandLine.arguments.firstIndex(of: "--music-test"),
+   CommandLine.arguments.indices.contains(flag + 1) {
+    // Developer aid: exercise the read-only Music search/playlist calls and print the results.
+    let query = CommandLine.arguments[flag + 1]
+    MainActor.assumeIsolated { DevMusicTest.run(query: query) }
+    application.run()
+}
+
 if let flag = CommandLine.arguments.firstIndex(of: "--watch-downloads"),
    CommandLine.arguments.indices.contains(flag + 1) {
     // Developer aid: print the download monitor's published progress for a folder.
