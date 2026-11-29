@@ -1,0 +1,88 @@
+import SwiftUI
+import AppKit
+
+/// Developer aid: `Tray --snapshot <dir>` renders the collapsed notch and every tab to PNG files
+/// (no screen-recording permission needed) and exits.
+@MainActor
+enum DevSnapshot {
+    static func run(outputDirectory: String) {
+        let model = AppModel.shared
+        let directory = URL(fileURLWithPath: outputDirectory, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        model.metrics = NotchMetrics(hasNotch: true, notchWidth: 190, notchHeight: 32)
+
+        model.layout = .collapsed
+        render(model, name: "collapsed", to: directory)
+
+        model.nudge = Nudge(title: "Drink water", message: "Every 35 min", symbol: "drop.fill", tint: .mint)
+        model.layout = .banner
+        render(model, name: "banner", to: directory)
+        model.nudge = nil
+
+        model.nudge = Nudge(title: "Drink water", message: "Every 35 min", symbol: "drop.fill", emoji: "💧", tint: .mint)
+        model.layout = .banner
+        render(model, name: "banner-emoji", to: directory)
+        model.nudge = nil
+
+        // Cat poses, large.
+        let cats = HStack(spacing: 16) {
+            ForEach([PetState.sleeping, .music, .focusing, .celebrating], id: \.self) { state in
+                CatView(state: state).frame(width: 200, height: 150)
+            }
+        }
+        .padding(20)
+        .background(Color.black)
+        renderView(cats, size: CGSize(width: 900, height: 190), name: "cats", to: directory)
+
+        model.pomodoro.start()
+        model.layout = .collapsed
+        render(model, name: "collapsed-focus", to: directory)
+        model.pomodoro.reset()
+
+        model.downloads.setPreview(progress: 0)
+        render(model, name: "download-00", to: directory)
+        model.downloads.setPreview(progress: 1)
+        render(model, name: "download-100", to: directory)
+        model.downloads.setPreview(progress: 0.25)
+        render(model, name: "download-25", to: directory)
+        model.downloads.setPreview(progress: 0.05)
+        render(model, name: "download-05", to: directory)
+        model.downloads.setPreview(progress: 0.5)
+        render(model, name: "download-50", to: directory)
+        model.layout = .expanded
+        render(model, name: "download-50-expanded", to: directory)
+        model.layout = .collapsed
+        model.downloads.setPreview(progress: nil)
+        render(model, name: "download-unknown", to: directory)
+
+        model.layout = .expanded
+        model.tab = .tasks
+        model.celebrate()
+        render(model, name: "tasks-celebrating", to: directory)
+
+        for tab in NotchTab.allCases {
+            model.tab = tab
+            render(model, name: "tab-\(tab.rawValue)", to: directory)
+        }
+    }
+
+    private static func render(_ model: AppModel, name: String, to directory: URL) {
+        let view = ZStack {
+            Color(white: 0.35)
+            NotchRootView().environmentObject(model)
+        }
+
+        renderView(view, size: NotchGeometry.windowSize, name: name, to: directory)
+    }
+
+    private static func renderView<V: View>(_ view: V, size: CGSize, name: String, to directory: URL) {
+        let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
+        renderer.scale = 2
+        guard let cgImage = renderer.cgImage else { return }
+        let rep = NSBitmapImageRep(cgImage: cgImage)
+        if let data = rep.representation(using: .png, properties: [:]) {
+            try? data.write(to: directory.appendingPathComponent("\(name).png"))
+        }
+    }
+}

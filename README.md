@@ -1,0 +1,132 @@
+# Tray
+
+A modular macOS notch utility. Tray turns the MacBook notch into a Dynamic Island-style panel with music controls, a per-app volume mixer, reminders, habit nudges, a focus timer, a file shelf and more, plus a small cat that lives on the edge of the notch.
+
+Built with **Swift, SwiftUI and AppKit** as a plain **Swift Package** — no Xcode project, no Xcode install required.
+
+## Features
+
+| Tab | What it does |
+| --- | --- |
+| **Music** | Apple Music now-playing card: artwork, title, artist, album, progress scrubbing, play/pause, next, previous. |
+| **Volume Mixer** | Lists apps that are playing audio and gives each its own volume slider and mute toggle (CoreAudio process taps, macOS 14.4+). |
+| **Tasks** | Apple Reminders via EventKit (view, check off, add) plus a quick local to-do list saved as JSON. |
+| **Habit Nudges** | Custom recurring reminders — interval based ("Drink water" every 35 min) or time based ("Go to gym" daily at 16:00). Pick an emoji for each nudge (presets, any emoji you type, or automatic from the title). Shown as a banner on the notch; dismiss with a click or swipe. |
+| **Focus Timer** | Pomodoro with configurable work/rest minutes, start/pause/reset, automatic work ↔ rest transitions and a progress ring on the collapsed notch. |
+| **File Shelf** | Drop files on the notch to park them; drag them back out into any app or Finder. "Clear Shelf" empties it. |
+| **Mirror** | Front camera in a rounded preview for a 5-second appearance check; the camera (and its light) switches fully off afterwards or when you close the tab. |
+| **App Dock** | Favorite and recently used apps; one click launches or switches. Right-click to pin/unpin. |
+| **Gaze & Posture** | Optional Vision-based monitor that samples the camera in short, low-frame-rate bursts to nudge you about slouching, sitting too close and low blink rate. Processed on-device, nothing stored. |
+| **Clean Mode** | Locks keyboard, trackpad and mouse for 15 s–2 min so you can wipe your MacBook. Unlock early by holding **⌃ ⌥ ⌘ + Esc** for 2 seconds. |
+| **Settings** | Hover behavior, full-screen hiding, sounds, and the notch pet (including uploading your own). |
+
+Also:
+
+- **Live download progress** — while something downloads to `~/Downloads`, the bottom edge of the notch outline (and its bottom rounded corners) works as a determinate progress bar: the highlight starts at the far left and its end follows the real completion fraction (0% highlights nothing, 50% the left half, 100% the whole edge), then fades out when the download finishes or is cancelled. No numbers are shown. Tray reads the progress that downloading apps publish to macOS (the same data Finder uses — Safari, Chrome and Firefox publish it), with Safari's `.download` bundle as a fallback. If an app reports no size at all, only the faint track is shown (no fake animation).
+- **Notch pet** — a vector cat sitting on the edge of the notch. It sleeps (with Zzz) when idle, sits behind a laptop looking focused while a Pomodoro work session runs, bobs its head while Apple Music plays, and jumps when a focus session ends or a to-do or reminder is checked off. It also sits beside your lists in the Tasks tab so you can watch it celebrate.
+- **Smart auto-hide** — Tray hides itself while another app is in native full screen.
+
+### Layout overview
+
+```
+        ┌────────── hardware notch ──────────┐
+ ┌──────┴───────┐                    ┌───────┴──────┐
+ │  🐱 pet ear  │       (notch)      │ status ear   │   ← collapsed: pet left, music / timer / clean
+ └──────────────┘                    └──────────────┘     status right
+                       hover or click
+ ┌──────────────────────────────────────────────────┐
+ │ ♪ 🎚 ☑ 🔔 ⏱ 📥    (notch)    📷 ▦ 👁 ✋ ⚙         │   ← expanded: tab icons wrap the notch
+ │                                                  │
+ │                 active tab content               │
+ └──────────────────────────────────────────────────┘
+```
+
+### Gestures
+
+- **Hover** the notch (or click it) to expand; move away to collapse. Pin it open from Settings or the menu bar item.
+- **Two-finger horizontal swipe** on the notch:
+  - on the tab icons → previous/next tab;
+  - on the Music tab → previous/next track;
+  - on any other tab → previous/next tab;
+  - while a nudge banner is showing → dismiss it;
+  - while collapsed and music is playing → skip track.
+
+## Requirements
+
+- macOS **14.4 or later** (per-app volume uses CoreAudio process taps introduced in 14.4). Best on a notched MacBook; other displays get a centered pill at the top of the screen.
+- Swift 5.9+ toolchain — the Xcode Command Line Tools are enough (`xcode-select --install`).
+
+> **Command Line Tools only?** Newer SDKs declare SwiftUI macros (such as `@State`) whose compiler plugin ships only inside Xcode. `build_app.sh` handles this automatically by selecting a compatible installed SDK; for `swift run` use `source Scripts/use_compatible_sdk.sh` first. See `Open_and_run.md` (local-only guide).
+
+## Build and run
+
+```bash
+# Run directly from Terminal
+source Scripts/use_compatible_sdk.sh   # only needed without full Xcode
+swift run
+
+# Build a clickable Tray.app and Tray.dmg
+./build_app.sh
+open Tray.app
+```
+
+Tray is an "accessory" app: it has no Dock icon. Use its menu bar item (top right) to open Tray, jump to Settings or quit.
+
+Developer aids: `swift run Tray --snapshot <folder>` renders the collapsed notch and every tab to PNG files without needing any screen-recording permission, and `swift run Tray --watch-downloads <folder>` prints the live progress values the notch bar is bound to (set `TRAY_DOWNLOADS_DIR` to point the app at another folder for testing).
+
+## Privacy permissions
+
+Tray asks for each permission only when you first use the related feature. Everything runs locally.
+
+| Permission | Used for | Where to change it |
+| --- | --- | --- |
+| **Camera** | Mirror check and the optional posture / blink monitor | System Settings → Privacy & Security → Camera |
+| **Reminders** | Reading, adding and completing Apple Reminders | … → Reminders |
+| **Accessibility** | Clean Mode's event tap that blocks keyboard and trackpad input | … → Accessibility |
+| **Automation** | Controlling Apple Music via AppleScript (Tray → Music) | … → Automation |
+| **Screen & System Audio Recording** | Per-app volume (process taps capture each app's audio to re-play it at your chosen volume) | … → Screen & System Audio Recording |
+| **Files & Folders (Downloads)** | Watching `~/Downloads` for the download progress outline | … → Files & Folders |
+
+When you run Tray from Terminal with `swift run`, macOS attributes some prompts to your terminal app; running the packaged `Tray.app` is the cleanest experience.
+
+## Custom pet
+
+Settings → **Upload Pet…** accepts:
+
+- **`.gif`** — animated GIF with a transparent background, **64×64 px recommended**.
+- **`.png`** — a static image, or a **horizontal sprite sheet** of square frames (frame width = image height; e.g. a 256×64 PNG is 4 frames).
+
+Limits: 5 MB, up to 256 px tall. The file is copied to `~/Library/Application Support/Tray/CustomPet/` and the same sleeping / focus / music / celebration motions are applied to it. "Reset to Cat" removes it.
+
+## Project layout
+
+```
+Package.swift
+build_app.sh                 # builds Tray.app (+ Tray.dmg)
+Resources/Info.plist         # bundle metadata + privacy usage strings (also embedded for `swift run`)
+Scripts/                     # SDK helper, icon generator
+Sources/Tray/
+  main.swift                 # entry point
+  Core/                      # AppDelegate, notch panel + window controller, SwiftUI root, shared model
+  Features/
+    Music/  Mixer/  Tasks/  Habits/  Pomodoro/  Shelf/
+    Camera/ Downloads/  Wellness/  Dock/  Clean/  Pet/  Settings/
+```
+
+## Releasing
+
+`.dmg` files are not committed. Build one with `./build_app.sh` and attach it to a GitHub Release.
+
+## Limitations
+
+- Per-app volume is limited to 100% (no boost) and works on the default output device.
+- Tray is ad-hoc signed, not notarized; see the first-launch note below.
+- Download progress is only as accurate as what the downloading app reports; if it reports no total size, the bar shows its idle track instead of a percentage.
+
+### First launch of an unsigned build
+
+If macOS says Tray "can't be opened" or "is damaged", right-click `Tray.app` → **Open** → **Open**, or run:
+
+```bash
+xattr -dr com.apple.quarantine /path/to/Tray.app
+```

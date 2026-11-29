@@ -1,0 +1,18 @@
+# SwiftPM / build output
+.build/
+.swiftpm/
+Packages/
+*.xcodeproj
+xcuserdata/
+
+# macOS
+.DS_Store
+
+# Build artifacts (attach the .dmg to a GitHub Release instead)
+*.app
+*.dmg
+build/
+
+# Local-only helper guides
+Open_and_run.md
+Build_and_release_DMG.md
