@@ -20,7 +20,7 @@ enum DevSnapshot {
         render(model, name: "banner", to: directory)
         model.nudge = nil
 
-        model.nudge = Nudge(title: "Drink water", message: "Every 35 min", symbol: "drop.fill", emoji: "💧", tint: .mint)
+        model.nudge = Nudge(title: "Drink water", message: "Every 35 min · Weekdays", symbol: "drop.fill", emoji: "💧", tint: .mint, habitID: UUID())
         model.layout = .banner
         render(model, name: "banner-emoji", to: directory)
         model.nudge = nil
@@ -57,6 +57,13 @@ enum DevSnapshot {
         render(model, name: "download-unknown", to: directory)
 
         model.music.setPreview()
+        model.habits.setPreview([
+            Habit(title: "Drink water", emoji: "💧", rule: .interval(minutes: 35), weekdays: Weekday.workdays.sorted(),
+                  lastFired: Date()),
+            Habit(title: "Go to gym", rule: .daily(hour: 16, minute: 0), weekdays: [2, 4, 6]),
+            Habit(title: "Stretch", emoji: "🤸", rule: .interval(minutes: 60),
+                  snoozedUntil: Date().addingTimeInterval(1500))
+        ], quiet: QuietHours(enabled: true, startMinute: 22 * 60, endMinute: 7 * 60))
         model.layout = .expanded
         model.tab = .music
         for section in MusicSection.allCases {

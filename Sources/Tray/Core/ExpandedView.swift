@@ -143,3 +143,20 @@ struct EmptyState: View {
         .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil)
     }
 }
+
+/// Vertical scrolling list. (`--snapshot` renders without the scroll view, which offscreen rendering can't draw.)
+struct ScrollingList<Content: View>: View {
+    var spacing: CGFloat = 3
+    @ViewBuilder let content: Content
+    private static var isSnapshot: Bool { CommandLine.arguments.contains("--snapshot") }
+
+    var body: some View {
+        if Self.isSnapshot {
+            VStack(spacing: spacing) { content; Spacer(minLength: 0) }
+        } else {
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: spacing) { content }
+            }
+        }
+    }
+}

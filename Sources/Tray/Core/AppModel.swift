@@ -58,6 +58,8 @@ struct Nudge: Identifiable, Equatable {
     /// When set, shown instead of the SF Symbol.
     var emoji: String?
     var tint: Color = .cyan
+    /// Set for habit nudges so the banner can offer snooze.
+    var habitID: UUID?
 }
 
 enum PetState: Hashable {

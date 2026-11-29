@@ -335,19 +335,3 @@ private struct PlaylistRow: View {
         .onHover { hovering = $0 }
     }
 }
-
-/// Vertical scrolling list. (`--snapshot` renders without the scroll view, which offscreen rendering can't draw.)
-private struct ScrollingList<Content: View>: View {
-    @ViewBuilder let content: Content
-    private static var isSnapshot: Bool { CommandLine.arguments.contains("--snapshot") }
-
-    var body: some View {
-        if Self.isSnapshot {
-            VStack(spacing: 3) { content; Spacer(minLength: 0) }
-        } else {
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 3) { content }
-            }
-        }
-    }
-}

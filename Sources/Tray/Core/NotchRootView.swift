@@ -182,6 +182,9 @@ struct NudgeStrip: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if let habitID = nudge.habitID {
+                SnoozeButtons(habitID: habitID)
+            }
             Button {
                 model.dismissNudge()
             } label: {
@@ -233,5 +236,33 @@ struct DownloadEdgeProgress: View {
         }
         .animation(.easeOut(duration: 0.35), value: downloads.isActive)
         .allowsHitTesting(false)
+    }
+}
+
+/// "Remind me again in…" buttons shown on habit nudges.
+struct SnoozeButtons: View {
+    let habitID: UUID
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "zzz")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.55))
+            ForEach(HabitStore.snoozeOptions, id: \.minutes) { option in
+                Button {
+                    model.habits.snooze(habitID, minutes: option.minutes)
+                    model.dismissNudge()
+                } label: {
+                    Text(option.label)
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.white.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+                .help("Snooze for \(option.label)")
+            }
+        }
     }
 }

@@ -9,6 +9,11 @@ if let flag = CommandLine.arguments.firstIndex(of: "--snapshot") {
     exit(0)
 }
 
+if CommandLine.arguments.contains("--habit-test") {
+    // Developer aid: verify the habit scheduling rules and exit.
+    exit(DevHabitTest.run())
+}
+
 if let flag = CommandLine.arguments.firstIndex(of: "--music-test"),
    CommandLine.arguments.indices.contains(flag + 1) {
     // Developer aid: exercise the read-only Music search/playlist calls and print the results.
