@@ -8,7 +8,7 @@ enum NotchLayout: Equatable {
 }
 
 enum NotchTab: String, CaseIterable, Identifiable {
-    case music, mixer, tasks, habits, focus, shelf, mirror, apps, health, clean, settings
+    case music, mixer, tasks, calendar, habits, focus, shelf, mirror, apps, health, clean, settings
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum NotchTab: String, CaseIterable, Identifiable {
         case .music: return "music.note"
         case .mixer: return "slider.horizontal.3"
         case .tasks: return "checklist"
+        case .calendar: return "calendar"
         case .habits: return "bell.badge"
         case .focus: return "timer"
         case .shelf: return "tray.full"
@@ -33,6 +34,7 @@ enum NotchTab: String, CaseIterable, Identifiable {
         case .music: return "Music"
         case .mixer: return "Volume Mixer"
         case .tasks: return "Tasks"
+        case .calendar: return "Calendar"
         case .habits: return "Habit Nudges"
         case .focus: return "Focus Timer"
         case .shelf: return "File Shelf"
@@ -77,6 +79,8 @@ final class AppModel: ObservableObject {
     @Published var tab: NotchTab = .music
     @Published var pinned = false
     @Published var nudge: Nudge?
+    /// A calendar event waiting for an answer. Unlike a nudge it never times out on its own.
+    @Published private(set) var eventPrompt: CalendarEvent?
     @Published var metrics: NotchMetrics = .fallback
     @Published private(set) var celebrateUntil = Date.distantPast
     @Published var isFileDragNearby = false
@@ -86,6 +90,7 @@ final class AppModel: ObservableObject {
     let music = MusicController()
     let mixer = AudioMixer()
     let tasks = TasksStore()
+    let calendar = CalendarStore()
     let habits = HabitStore()
     let pomodoro = PomodoroTimer()
     let shelf = ShelfStore()
@@ -108,6 +113,7 @@ final class AppModel: ObservableObject {
         downloads.start()
         dock.start()
         tasks.start()
+        calendar.start()
         wellness.restoreIfEnabled()
     }
 
@@ -141,8 +147,11 @@ final class AppModel: ObservableObject {
         case .collapsed:
             return collapsedSize
         case .banner:
+            var body: CGFloat = 0
+            if eventPrompt != nil { body += NotchGeometry.promptBodyHeight }
+            if nudge != nil || eventPrompt == nil { body += NotchGeometry.bannerBodyHeight }
             return CGSize(width: max(collapsedSize.width, NotchGeometry.bannerWidth),
-                          height: metrics.notchHeight + NotchGeometry.bannerBodyHeight)
+                          height: metrics.notchHeight + body)
         case .expanded:
             return CGSize(width: NotchGeometry.expandedWidth,
                           height: metrics.notchHeight + NotchGeometry.expandedBodyHeight)
@@ -165,7 +174,7 @@ final class AppModel: ObservableObject {
     func collapse() {
         pinned = false
         guard layout != .collapsed else { return }
-        let target: NotchLayout = nudge == nil ? .collapsed : .banner
+        let target: NotchLayout = nudge == nil && eventPrompt == nil ? .collapsed : .banner
         withAnimation(Self.spring) { layout = target }
         visibilityChanged()
     }
@@ -189,6 +198,7 @@ final class AppModel: ObservableObject {
         mixer.setActive(expanded && tab == .mixer)
         if !(expanded && tab == .mirror) { camera.stop() }
         if expanded && tab == .tasks { tasks.reload() }
+        if expanded && tab == .calendar { calendar.reload() }
         if expanded && tab == .apps { dock.refresh() }
     }
 
@@ -232,8 +242,21 @@ final class AppModel: ObservableObject {
         guard nudge != nil else { return }
         withAnimation(Self.spring) {
             nudge = nil
-            if layout == .banner { layout = .collapsed }
+            if layout == .banner && eventPrompt == nil { layout = .collapsed }
         }
+    }
+
+    // MARK: Event reminders
+
+    func showEventPrompt(_ event: CalendarEvent?) {
+        guard event != eventPrompt else { return }
+        let isNew = event != nil && event?.id != eventPrompt?.id
+        withAnimation(Self.spring) {
+            eventPrompt = event
+            if event != nil, layout == .collapsed { layout = .banner }
+            if event == nil, nudge == nil, layout == .banner { layout = .collapsed }
+        }
+        if isNew { playSoundIfEnabled("Ping") }
     }
 
     // MARK: Pet

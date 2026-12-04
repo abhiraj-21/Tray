@@ -32,6 +32,10 @@
     <string>NSApplication</string>
     <key>NSCameraUsageDescription</key>
     <string>Tray uses the camera for the 5-second mirror check and the optional posture, distance and blink nudges. Video never leaves your Mac.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Tray reads your Apple and Google calendar events to remind you and time your work sessions.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Tray reads your Apple and Google calendar events to remind you and time your work sessions.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
     <string>Tray shows, adds and completes your Apple Reminders in the notch.</string>
     <key>NSRemindersUsageDescription</key>

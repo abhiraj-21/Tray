@@ -11,6 +11,7 @@ Built with **Swift, SwiftUI and AppKit** as a plain **Swift Package** — no Xco
 | **Music** | Works with **Apple Music** and **Spotify**: the tab follows whichever app most recently started playing, and when both are open a picker switches between them. Three views for Apple Music. **Now Playing:** artwork, title, artist, album, the playlist it's from, progress scrubbing, play/pause, next, previous, plus shuffle and repeat buttons. **Search:** type to search your library and every playlist, click a result to play it (it plays inside the playlist it was found in, so the sequence continues from there). **Playlists:** pick a playlist to play it, with a **In order / Shuffle** switch that sets how it plays. Spotify gets Now Playing with the same controls (repeat is on/off only). |
 | **Volume Mixer** | Lists apps that are playing audio and gives each its own volume slider and mute toggle (CoreAudio process taps, macOS 14.4+). |
 | **Tasks** | Apple Reminders via EventKit (view, check off, add) plus a quick local to-do list saved as JSON. |
+| **Calendar** | Reminds you of timed events from your **Apple** and **Google** calendars (choose All, Apple or Google, and tick individual calendars), at the start or 5 / 10 min before. The reminder stays on the notch until you pick **Start Working** (runs a focus session as long as the event), **In 5 min** (reminds you again) or **Skip**. All-day, cancelled and declined events are ignored. |
 | **Habit Nudges** | Custom recurring reminders — interval based ("Drink water" every 35 min) or time based ("Go to gym" daily at 16:00). Choose **which weekdays** each one runs, set global **quiet hours** (e.g. 22:00–07:00, crossing midnight is fine) during which nudges stay silent, and **snooze** a nudge for 10 min, 30 min or 1 h right from its banner (a snoozed nudge returns when the snooze ends, waiting out quiet hours if needed). Pick an emoji for each nudge. Shown as a banner on the notch; dismiss with a click or swipe. |
 | **Focus Timer** | Pomodoro with configurable work/rest minutes, start/pause/reset, automatic work ↔ rest transitions and a progress ring on the collapsed notch. |
 | **File Shelf** | Drop files on the notch to park them; drag them back out into any app or Finder. "Clear Shelf" empties it. |
@@ -76,7 +77,7 @@ open Tray.app
 
 Tray is an "accessory" app: it has no Dock icon. Use its menu bar item (top right) to open Tray, jump to Settings or quit.
 
-Developer aids: `swift run Tray --habit-test` verifies the habit scheduling rules (weekdays, quiet hours, snooze) against fixed dates, `swift run Tray --music-test <query>` runs the read-only Music search and playlist calls against the running Music app and prints which player (Apple Music or Spotify) the tab is following, `swift run Tray --snapshot <folder>` renders the collapsed notch and every tab to PNG files without needing any screen-recording permission, and `swift run Tray --watch-downloads <folder>` prints the live progress values the notch bar is bound to (set `TRAY_DOWNLOADS_DIR` to point the app at another folder for testing).
+Developer aids: `swift run Tray --calendar-test` verifies the event reminder rules and calendar sessions, `swift run Tray --habit-test` verifies the habit scheduling rules (weekdays, quiet hours, snooze) against fixed dates, `swift run Tray --music-test <query>` runs the read-only Music search and playlist calls against the running Music app and prints which player (Apple Music or Spotify) the tab is following, `swift run Tray --snapshot <folder>` renders the collapsed notch and every tab to PNG files without needing any screen-recording permission, and `swift run Tray --watch-downloads <folder>` prints the live progress values the notch bar is bound to (set `TRAY_DOWNLOADS_DIR` to point the app at another folder for testing).
 
 ## Privacy permissions
 
@@ -85,6 +86,7 @@ Tray asks for each permission only when you first use the related feature. Every
 | Permission | Used for | Where to change it |
 | --- | --- | --- |
 | **Camera** | Mirror check and the optional posture / blink monitor | System Settings → Privacy & Security → Camera |
+| **Calendars** | Reading events for the Calendar tab and its reminders | … → Calendars |
 | **Reminders** | Reading, adding and completing Apple Reminders | … → Reminders |
 | **Accessibility** | Clean Mode's event tap that blocks keyboard and trackpad input | … → Accessibility |
 | **Automation** | Controlling Apple Music and Spotify via AppleScript (Tray → Music, Tray → Spotify) | … → Automation |
@@ -92,6 +94,10 @@ Tray asks for each permission only when you first use the related feature. Every
 | **Files & Folders (Downloads)** | Watching `~/Downloads` for the download progress outline | … → Files & Folders |
 
 When you run Tray from Terminal with `swift run`, macOS attributes some prompts to your terminal app; running the packaged `Tray.app` is the cleanest experience.
+
+## Google Calendar
+
+Tray reads calendars through macOS, so there is no separate Google sign-in. Open **System Settings → Internet Accounts** (or press **Add Google Account…** in the Calendar tab), add your Google account and turn **Calendars** on. How quickly edits made on the web reach Tray depends on how often Calendar.app refreshes that account (Calendar → Settings → Accounts).
 
 ## Custom pet
 
@@ -113,7 +119,7 @@ Sources/Tray/
   main.swift                 # entry point
   Core/                      # AppDelegate, notch panel + window controller, SwiftUI root, shared model
   Features/
-    Music/  Mixer/  Tasks/  Habits/  Pomodoro/  Shelf/
+    Music/  Mixer/  Tasks/  Calendar/  Habits/  Pomodoro/  Shelf/
     Camera/ Downloads/  Wellness/  Dock/  Clean/  Pet/  Settings/
 ```
 
@@ -123,6 +129,8 @@ Sources/Tray/
 
 ## Limitations
 
+- Event reminders cover calendar events, not Google Tasks (Google doesn't share those with macOS). Tray tells Apple and Google accounts apart by account name, so another CalDAV account named after an email address is listed as Google.
+- While Tray is hidden behind a full-screen app, an event reminder waits and shows when you leave full screen.
 - Music search covers songs in your library and in your playlists (Apple Music's scripting interface can't search the full streaming catalog; add a song to a playlist to find it here). Spotify's scripting interface has no search or playlists, so Spotify shows Now Playing only.
 - Per-app volume is limited to 100% (no boost) and works on the default output device.
 - Tray is ad-hoc signed, not notarized; see the first-launch note below.

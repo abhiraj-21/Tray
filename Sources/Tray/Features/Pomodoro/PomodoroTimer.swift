@@ -17,6 +17,9 @@ final class PomodoroTimer: ObservableObject {
     @Published private(set) var isRunning = false
     @Published private(set) var remaining: TimeInterval = 0
     @Published private(set) var completedSessions = 0
+    /// Set while a one-off session (e.g. from a calendar event) is running.
+    @Published private(set) var sessionTitle: String?
+    private var sessionDuration: TimeInterval?
 
     private var endDate = Date()
     private var timer: Timer?
@@ -31,7 +34,7 @@ final class PomodoroTimer: ObservableObject {
 
     var totalDuration: TimeInterval {
         switch phase {
-        case .idle, .work: return TimeInterval(workMinutes * 60)
+        case .idle, .work: return sessionDuration ?? TimeInterval(workMinutes * 60)
         case .rest: return TimeInterval(restMinutes * 60)
         }
     }
@@ -44,6 +47,9 @@ final class PomodoroTimer: ObservableObject {
 
     var timeString: String {
         let total = Int(remaining.rounded(.up))
+        if total >= 3600 {
+            return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
+        }
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
@@ -57,6 +63,17 @@ final class PomodoroTimer: ObservableObject {
         endDate = Date().addingTimeInterval(remaining)
         isRunning = true
         startTicking()
+    }
+
+    /// Replaces whatever is running with a single work session of the given length.
+    /// It ends back at idle instead of rolling into rest.
+    func startSession(title: String, duration: TimeInterval) {
+        reset()
+        sessionTitle = title
+        sessionDuration = duration
+        phase = .work
+        remaining = duration
+        start()
     }
 
     func pause() {
@@ -73,6 +90,8 @@ final class PomodoroTimer: ObservableObject {
     func reset() {
         pause()
         phase = .idle
+        sessionTitle = nil
+        sessionDuration = nil
         remaining = TimeInterval(workMinutes * 60)
     }
 
@@ -101,6 +120,15 @@ final class PomodoroTimer: ObservableObject {
         switch phase {
         case .work:
             completedSessions += 1
+            if let title = sessionTitle {
+                reset()
+                model.celebrate()
+                model.postNudge(Nudge(title: "Session complete",
+                                      message: title,
+                                      symbol: "checkmark.seal.fill",
+                                      tint: .green))
+                return
+            }
             phase = .rest
             remaining = TimeInterval(restMinutes * 60)
             model.celebrate()

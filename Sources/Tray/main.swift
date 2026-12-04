@@ -14,6 +14,11 @@ if CommandLine.arguments.contains("--habit-test") {
     exit(DevHabitTest.run())
 }
 
+if CommandLine.arguments.contains("--calendar-test") {
+    // Developer aid: verify the event reminder rules and exit.
+    exit(MainActor.assumeIsolated { DevCalendarTest.run() })
+}
+
 if let flag = CommandLine.arguments.firstIndex(of: "--music-test"),
    CommandLine.arguments.indices.contains(flag + 1) {
     // Developer aid: exercise the read-only Music search/playlist calls and print the results.

@@ -20,6 +20,7 @@ enum AppPaths {
 
     static var todos: URL { support.appendingPathComponent("todos.json") }
     static var habits: URL { support.appendingPathComponent("habits.json") }
+    static var calendarAnswers: URL { support.appendingPathComponent("calendar-answers.json") }
 
     @discardableResult
     static func ensure(_ url: URL) -> URL {

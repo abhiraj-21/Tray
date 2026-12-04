@@ -25,6 +25,29 @@ enum DevSnapshot {
         render(model, name: "banner-emoji", to: directory)
         model.nudge = nil
 
+        let soon = Date()
+        let sample = [
+            CalendarEvent(id: "a", title: "Write quarterly report", start: soon, end: soon.addingTimeInterval(45 * 60),
+                          calendarID: "w", calendarName: "Work", provider: .google),
+            CalendarEvent(id: "b", title: "Study session", start: soon.addingTimeInterval(7200),
+                          end: soon.addingTimeInterval(12600), calendarID: "h", calendarName: "Home", provider: .apple)
+        ]
+        model.calendar.setPreview(events: sample, calendars: [
+            CalendarInfo(id: "h", title: "Home", account: "iCloud", provider: .apple),
+            CalendarInfo(id: "w", title: "Work", account: "Google", provider: .google)
+        ])
+        model.layout = .collapsed
+        model.showEventPrompt(sample[0])
+        render(model, name: "banner-event", to: directory)
+        model.nudge = Nudge(title: "Drink water", message: "Every 35 min", symbol: "drop.fill", tint: .mint)
+        render(model, name: "banner-event-and-nudge", to: directory)
+        model.nudge = nil
+        model.layout = .expanded
+        model.tab = .calendar
+        render(model, name: "calendar-reminder-expanded", to: directory)
+        model.showEventPrompt(nil)
+        model.layout = .collapsed
+
         // Cat poses, large.
         let cats = HStack(spacing: 16) {
             ForEach([PetState.sleeping, .music, .focusing, .celebrating], id: \.self) { state in

@@ -41,7 +41,7 @@ BINARY="$BIN_DIR/$APP_NAME"
 [[ -x "$BINARY" ]] || { echo "error: built binary not found at $BINARY" >&2; exit 1; }
 
 # --- 2. Assemble the .app bundle ------------------------------------------------------------------
-say "Assembling $APP_DIR…"
+say "Assembling ${APP_DIR}…"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BINARY" "$APP_DIR/Contents/MacOS/$APP_NAME"
@@ -66,7 +66,7 @@ codesign --verify --deep --strict "$APP_DIR" && echo "    signature OK"
 
 # --- 4. Package the DMG ---------------------------------------------------------------------------
 if [[ "$MAKE_DMG" == "1" ]]; then
-    say "Creating $DMG_PATH…"
+    say "Creating ${DMG_PATH}…"
     STAGING="$(mktemp -d)/$APP_NAME"
     mkdir -p "$STAGING"
     cp -R "$APP_DIR" "$STAGING/"

@@ -146,14 +146,19 @@ struct BannerView: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer().frame(height: model.metrics.notchHeight)
+            if let event = model.eventPrompt {
+                EventPromptCard(event: event, compact: false)
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 8)
+            }
             if let nudge = model.nudge {
                 NudgeStrip(nudge: nudge, compact: false)
                     .padding(.horizontal, 22)
                     .padding(.bottom, 8)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.dismissNudge() }
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture { model.dismissNudge() }
     }
 }
 

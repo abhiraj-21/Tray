@@ -35,6 +35,8 @@ enum NotchGeometry {
     static let expandedBodyHeight: CGFloat = 262
     static let bannerWidth: CGFloat = 400
     static let bannerBodyHeight: CGFloat = 50
+    /// Banner space for a calendar reminder and its three buttons.
+    static let promptBodyHeight: CGFloat = 88
     static let earWidth: CGFloat = 42
     /// Horizontal flare at the top corners of the notch silhouette.
     static let flare: CGFloat = 6

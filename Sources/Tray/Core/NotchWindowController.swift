@@ -171,7 +171,10 @@ final class NotchWindowController: NSObject {
 
         if inside {
             collapseTask?.cancel()
-            guard model.layout != .expanded, model.settings.hoverToExpand, !model.clean.isActive else { return }
+            // Hovering must not expand over an event reminder, or its buttons would move away.
+            let answering = model.layout == .banner && model.eventPrompt != nil
+            guard model.layout != .expanded, model.settings.hoverToExpand, !model.clean.isActive,
+                  !answering else { return }
             if expandTask == nil {
                 expandTask = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 140_000_000)

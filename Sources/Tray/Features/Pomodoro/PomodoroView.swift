@@ -43,6 +43,13 @@ struct PomodoroView: View {
                 }
                 .card()
 
+                if let title = timer.sessionTitle {
+                    Label(title, systemImage: "calendar")
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                        .frame(maxWidth: 210, alignment: .leading)
+                }
+
                 Text("Sessions completed: \(timer.completedSessions)")
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.5))

@@ -8,7 +8,14 @@ struct ExpandedView: View {
         VStack(spacing: 0) {
             tabBar
                 .frame(height: model.metrics.notchHeight)
-                .padding(.horizontal, NotchGeometry.flare + 14)
+                .padding(.horizontal, NotchGeometry.flare + 8)
+
+            if let event = model.eventPrompt {
+                EventPromptCard(event: event, compact: true)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 2)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
 
             if let nudge = model.nudge {
                 NudgeStrip(nudge: nudge, compact: true)
@@ -64,6 +71,7 @@ struct ExpandedView: View {
         case .music: MusicView(music: model.music)
         case .mixer: MixerView(mixer: model.mixer)
         case .tasks: TasksView(store: model.tasks)
+        case .calendar: CalendarView(store: model.calendar)
         case .habits: HabitsView(store: model.habits)
         case .focus: PomodoroView(timer: model.pomodoro)
         case .shelf: ShelfView(shelf: model.shelf)
