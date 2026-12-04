@@ -1,18 +1,43 @@
 import SwiftUI
 
+extension MusicSource {
+    var tint: Color {
+        switch self {
+        case .appleMusic: return .pink
+        case .spotify: return Color(red: 0.12, green: 0.84, blue: 0.38)
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .appleMusic: return "music.note"
+        case .spotify: return "dot.radiowaves.up.forward"
+        }
+    }
+}
+
 struct MusicView: View {
     @ObservedObject var music: MusicController
 
     var body: some View {
         if !music.isRunning {
             VStack(spacing: 10) {
-                EmptyState(symbol: "music.note.list", text: "Apple Music isn't running", fill: false)
-                Button("Open Music") { music.openMusic() }
-                    .buttonStyle(PillButtonStyle(tint: .pink))
+                EmptyState(symbol: "music.note.list", text: "Apple Music or Spotify isn't running", fill: false)
+                HStack(spacing: 8) {
+                    Button("Open Music") { music.open(.appleMusic) }
+                        .buttonStyle(PillButtonStyle(tint: MusicSource.appleMusic.tint))
+                    if music.isAppInstalled(.spotify) {
+                        Button("Open Spotify") { music.open(.spotify) }
+                            .buttonStyle(PillButtonStyle(tint: MusicSource.spotify.tint))
+                    }
+                }
             }
         } else if music.automationDenied {
-            EmptyState(symbol: "lock.shield",
-                       text: "Allow Tray to control Music in\nSystem Settings → Privacy & Security → Automation")
+            VStack(spacing: 8) {
+                if music.runningSources.count > 1 { sourcePicker }
+                EmptyState(symbol: "lock.shield",
+                           text: "Allow Tray to control \(music.source.scriptName) in\nSystem Settings → Privacy & Security → Automation")
+            }
         } else {
             VStack(spacing: 8) {
                 sectionBar
@@ -31,20 +56,48 @@ struct MusicView: View {
         }
     }
 
+    /// Search and Playlists only exist for Apple Music; with both apps open, a picker switches between them.
     private var sectionBar: some View {
         HStack(spacing: 4) {
-            ForEach(MusicSection.allCases) { section in
-                Button { music.section = section } label: {
-                    Text(section.rawValue)
-                        .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 12)
+            if music.runningSources.count > 1 {
+                sourcePicker
+            }
+            if music.source.supportsLibrary {
+                if music.runningSources.count > 1 {
+                    Divider().frame(height: 14).padding(.horizontal, 4)
+                }
+                ForEach(MusicSection.allCases) { section in
+                    Button { music.section = section } label: {
+                        Text(section.rawValue)
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                            .foregroundStyle(music.section == section ? Color.white : Color.white.opacity(0.55))
+                            .background(Capsule().fill(Color.white.opacity(music.section == section ? 0.2 : 0)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var sourcePicker: some View {
+        HStack(spacing: 0) {
+            ForEach(music.runningSources) { source in
+                let selected = music.source == source
+                Button { music.selectSource(source) } label: {
+                    Text(source.displayName)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .foregroundStyle(music.section == section ? Color.white : Color.white.opacity(0.55))
-                        .background(Capsule().fill(Color.white.opacity(music.section == section ? 0.2 : 0)))
+                        .foregroundStyle(selected ? Color.black : Color.white.opacity(0.65))
+                        .background(Capsule().fill(selected ? source.tint : Color.clear))
                 }
                 .buttonStyle(.plain)
             }
         }
+        .padding(2)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
     }
 }
 
@@ -58,12 +111,19 @@ private struct NowPlayingSection: View {
     var body: some View {
         if !music.hasTrack {
             VStack(spacing: 10) {
-                EmptyState(symbol: "play.circle", text: "Nothing is playing", fill: false)
+                EmptyState(symbol: "play.circle", text: "Nothing is playing in \(music.source.displayName)", fill: false)
                 HStack(spacing: 8) {
-                    Button("Search Songs") { music.section = .search }
-                        .buttonStyle(PillButtonStyle(tint: .pink))
-                    Button("Pick a Playlist") { music.section = .playlists }
-                        .buttonStyle(PillButtonStyle())
+                    if music.source.supportsLibrary {
+                        Button("Search Songs") { music.section = .search }
+                            .buttonStyle(PillButtonStyle(tint: music.source.tint))
+                        Button("Pick a Playlist") { music.section = .playlists }
+                            .buttonStyle(PillButtonStyle())
+                    } else {
+                        Button("Play") { music.togglePlayPause() }
+                            .buttonStyle(PillButtonStyle(tint: music.source.tint))
+                        Button("Open \(music.source.displayName)") { music.open(music.source) }
+                            .buttonStyle(PillButtonStyle())
+                    }
                 }
             }
         } else {
@@ -82,10 +142,16 @@ private struct NowPlayingSection: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.white.opacity(0.45))
                             .lineLimit(1)
-                        if !music.currentPlaylistName.isEmpty {
+                        if music.source == .spotify {
+                            Label("Spotify", systemImage: music.source.symbol)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(music.source.tint)
+                                .lineLimit(1)
+                                .padding(.top, 2)
+                        } else if !music.currentPlaylistName.isEmpty {
                             Label(music.currentPlaylistName, systemImage: "music.note.list")
                                 .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.pink)
+                                .foregroundStyle(music.source.tint)
                                 .lineLimit(1)
                                 .padding(.top, 2)
                         }
@@ -103,7 +169,7 @@ private struct NowPlayingSection: View {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
                 ZStack {
-                    LinearGradient(colors: [.pink.opacity(0.7), .purple.opacity(0.7)],
+                    LinearGradient(colors: [music.source.tint.opacity(0.7), .purple.opacity(0.7)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                     Image(systemName: "music.note").font(.system(size: 34)).foregroundStyle(.white.opacity(0.8))
                 }
@@ -141,7 +207,7 @@ private struct NowPlayingSection: View {
             Spacer()
             Button { music.setShuffle(!music.shuffleEnabled) } label: {
                 Image(systemName: "shuffle")
-                    .foregroundStyle(music.shuffleEnabled ? Color.pink : Color.white.opacity(0.5))
+                    .foregroundStyle(music.shuffleEnabled ? music.source.tint : Color.white.opacity(0.5))
             }
             .help(music.shuffleEnabled ? "Shuffle on — click to play in order" : "Playing in order — click to shuffle")
 
@@ -154,7 +220,7 @@ private struct NowPlayingSection: View {
 
             Button { music.cycleRepeat() } label: {
                 Image(systemName: music.repeatMode == .one ? "repeat.1" : "repeat")
-                    .foregroundStyle(music.repeatMode == .off ? Color.white.opacity(0.5) : Color.pink)
+                    .foregroundStyle(music.repeatMode == .off ? Color.white.opacity(0.5) : music.source.tint)
             }
             .help("Repeat: \(music.repeatMode.rawValue)")
             Spacer()

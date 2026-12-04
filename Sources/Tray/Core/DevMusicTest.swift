@@ -14,7 +14,7 @@ enum DevMusicTest {
         music.search(query)
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
             MainActor.assumeIsolated {
-                print("running=\(music.isRunning) shuffle=\(music.shuffleEnabled) repeat=\(music.repeatMode.rawValue) playlist=\(music.currentPlaylistName)")
+                print("running=\(music.runningSources.map(\.displayName)) source=\(music.source.displayName) title=\(music.title) shuffle=\(music.shuffleEnabled) repeat=\(music.repeatMode.rawValue) playlist=\(music.currentPlaylistName)")
                 print("playlists (\(music.playlists.count)): " + music.playlists.map(\.name).joined(separator: ", "))
                 print("search '\(query)' -> \(music.searchResults.count) results")
                 for song in music.searchResults.prefix(8) {

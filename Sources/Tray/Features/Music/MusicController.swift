@@ -35,12 +35,76 @@ enum MusicRepeat: String {
     }
 }
 
-/// Talks to Apple Music through AppleScript (`NSAppleScript`).
+/// A music app Tray can show and control.
+enum MusicSource: String, CaseIterable, Identifiable {
+    case appleMusic, spotify
+
+    var id: String { rawValue }
+
+    var bundleID: String {
+        switch self {
+        case .appleMusic: return "com.apple.Music"
+        case .spotify: return "com.spotify.client"
+        }
+    }
+
+    /// Name used in AppleScript `tell application` blocks.
+    var scriptName: String {
+        switch self {
+        case .appleMusic: return "Music"
+        case .spotify: return "Spotify"
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .appleMusic: return "Apple Music"
+        case .spotify: return "Spotify"
+        }
+    }
+
+    /// Distributed notification the app posts the moment the track or play state changes.
+    var changeNotification: String {
+        switch self {
+        case .appleMusic: return "com.apple.Music.playerInfo"
+        case .spotify: return "com.spotify.client.PlaybackStateChanged"
+        }
+    }
+
+    /// Only Apple Music exposes its library and playlists to AppleScript; Spotify gets Now Playing only.
+    var supportsLibrary: Bool { self == .appleMusic }
+}
+
+/// One player's state, read by a single status script.
+private struct PlayerSnapshot {
+    var errorNumber: Int?
+    var state = "stopped"
+    var title = ""
+    var artist = ""
+    var album = ""
+    var position: Double = 0
+    var duration: Double = 0
+    var shuffle = false
+    var repeatMode: MusicRepeat = .off
+    var playlist = ""
+    var artworkURL = ""
+
+    var isPlaying: Bool {
+        errorNumber == nil && (state.contains("playing") || state.contains("forward") || state.contains("rewind"))
+    }
+}
+
+/// Talks to Apple Music and Spotify through AppleScript (`NSAppleScript`).
 ///
-/// Music is never launched implicitly: every script is gated on the app already running.
+/// Shows whichever app most recently started playing (the user can also pick one when both run).
+/// Neither app is ever launched implicitly: every script is gated on the app already running.
 @MainActor
 final class MusicController: ObservableObject {
-    static let bundleID = "com.apple.Music"
+    // MARK: Source
+    /// The app the Music tab is showing and controlling.
+    @Published private(set) var source: MusicSource = .appleMusic
+    /// Supported apps that are running right now, in `MusicSource.allCases` order.
+    @Published private(set) var runningSources: [MusicSource] = []
 
     // MARK: Now playing
     @Published private(set) var isRunning = false
@@ -74,6 +138,8 @@ final class MusicController: ObservableObject {
     private var searchToken = 0
     private var searchTask: Task<Void, Never>?
     private var lastShuffleChange = Date.distantPast
+    /// Play state of each source at the last poll, to spot the app that just started playing.
+    private var wasPlaying: [MusicSource: Bool] = [:]
 
     private let queue = DispatchQueue(label: "tray.music.applescript", qos: .userInitiated)
     private var timer: Timer?
@@ -88,11 +154,12 @@ final class MusicController: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
-        // Music posts this the moment the track or state changes.
-        DistributedNotificationCenter.default().addObserver(
-            forName: NSNotification.Name("com.apple.Music.playerInfo"), object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() }
+        for source in MusicSource.allCases {
+            DistributedNotificationCenter.default().addObserver(
+                forName: NSNotification.Name(source.changeNotification), object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.poll() }
+            }
         }
         poll()
     }
@@ -104,12 +171,18 @@ final class MusicController: ObservableObject {
 
     // MARK: Polling
 
-    private func musicIsRunning() -> Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty
+    func isAppRunning(_ source: MusicSource) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: source.bundleID).isEmpty
+    }
+
+    func isAppInstalled(_ source: MusicSource) -> Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: source.bundleID) != nil
     }
 
     func poll() {
-        guard musicIsRunning() else {
+        let running = MusicSource.allCases.filter { isAppRunning($0) }
+        if running != runningSources { runningSources = running }
+        guard !running.isEmpty else {
             if isRunning || isPlaying || hasTrack {
                 isRunning = false
                 isPlaying = false
@@ -117,86 +190,173 @@ final class MusicController: ObservableObject {
                 title = ""; artist = ""; album = ""; artwork = nil; trackKey = ""
                 currentPlaylistName = ""
             }
+            wasPlaying = [:]
             return
         }
         isRunning = true
 
-        let script = """
-        tell application "Music"
-            set d to character id 31
-            set shuf to "0"
-            try
-                if shuffle enabled then set shuf to "1"
-            end try
-            set rep to "off"
-            try
-                set rep to song repeat as text
-            end try
-            set pl to ""
-            try
-                set pl to name of current playlist
-            end try
-            set tail to shuf & d & rep & d & pl
-            if player state is stopped then return "stopped" & d & "" & d & "" & d & "" & d & "0" & d & "0" & d & tail
-            set s to player state as text
-            set t to current track
-            set pos to player position as text
-            set dur to duration of t as text
-            return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & pos & d & dur & d & tail
-        end tell
-        """
+        let scripts = running.map { ($0, Self.statusScript(for: $0)) }
         queue.async { [weak self] in
-            let (output, errorNumber) = Self.run(script)
+            var results: [MusicSource: PlayerSnapshot] = [:]
+            for (source, script) in scripts {
+                let (output, errorNumber) = Self.run(script)
+                if let snapshot = Self.snapshot(output: output, errorNumber: errorNumber) {
+                    results[source] = snapshot
+                }
+            }
+            let snapshots = results
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.apply(output: output, errorNumber: errorNumber) }
+                MainActor.assumeIsolated { self?.apply(snapshots) }
             }
         }
     }
 
-    private func apply(output: String?, errorNumber: Int?) {
-        if let errorNumber {
+    /// Returns one line of fields: state, title, artist, album, position (s), duration (s), shuffle, repeat,
+    /// playlist, artwork URL. Returns "" if the app quit since the check, so the script never relaunches it.
+    private nonisolated static func statusScript(for source: MusicSource) -> String {
+        switch source {
+        case .appleMusic:
+            return """
+            if application id "\(source.bundleID)" is not running then return ""
+            tell application "Music"
+                set d to character id 31
+                set shuf to "0"
+                try
+                    if shuffle enabled then set shuf to "1"
+                end try
+                set rep to "off"
+                try
+                    set rep to song repeat as text
+                end try
+                set pl to ""
+                try
+                    set pl to name of current playlist
+                end try
+                set tail to shuf & d & rep & d & pl & d & ""
+                if player state is stopped then return "stopped" & d & "" & d & "" & d & "" & d & "0" & d & "0" & d & tail
+                set s to player state as text
+                set t to current track
+                set pos to player position as text
+                set dur to duration of t as text
+                return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & pos & d & dur & d & tail
+            end tell
+            """
+        case .spotify:
+            // Spotify reports duration in milliseconds, has a single on/off repeat, and serves artwork as a URL.
+            return """
+            if application id "\(source.bundleID)" is not running then return ""
+            tell application "Spotify"
+                set d to character id 31
+                set shuf to "0"
+                try
+                    if shuffling then set shuf to "1"
+                end try
+                set rep to "off"
+                try
+                    if repeating then set rep to "all"
+                end try
+                set tail to shuf & d & rep & d & "" & d
+                if player state is stopped then return "stopped" & d & "" & d & "" & d & "" & d & "0" & d & "0" & d & tail & ""
+                set s to "paused"
+                if player state is playing then set s to "playing"
+                set t to current track
+                set pos to player position as text
+                set dur to ((duration of t) / 1000) as text
+                set art to ""
+                try
+                    set art to artwork url of t
+                end try
+                return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & pos & d & dur & d & tail & art
+            end tell
+            """
+        }
+    }
+
+    private nonisolated static func snapshot(output: String?, errorNumber: Int?) -> PlayerSnapshot? {
+        if let errorNumber { return PlayerSnapshot(errorNumber: errorNumber) }
+        guard let output, !output.isEmpty else { return nil }
+        let parts = output.components(separatedBy: fieldSeparator)
+        guard parts.count >= 9 else { return nil }
+        return PlayerSnapshot(
+            state: parts[0].lowercased(),
+            title: parts[1], artist: parts[2], album: parts[3],
+            position: number(parts[4]), duration: number(parts[5]),
+            shuffle: parts[6] == "1",
+            repeatMode: MusicRepeat(rawValue: parts[7].lowercased()) ?? .off,
+            playlist: parts[8],
+            artworkURL: parts.count > 9 ? parts[9] : ""
+        )
+    }
+
+    private func apply(_ results: [MusicSource: PlayerSnapshot]) {
+        let available = MusicSource.allCases.filter { results[$0] != nil }
+        guard !available.isEmpty else { return }
+
+        // Follow whichever app just started playing; otherwise stay on the current one while it runs.
+        var chosen = available.contains(source) ? source : available[0]
+        let started = available.filter { results[$0]!.isPlaying && !(wasPlaying[$0] ?? false) }
+        if !started.isEmpty && !started.contains(chosen) { chosen = started[0] }
+        wasPlaying = results.mapValues(\.isPlaying)
+        if chosen != source { switchSource(to: chosen) }
+
+        let snapshot = results[chosen]!
+        if let errorNumber = snapshot.errorNumber {
             // -1743: not authorized to send Apple events.
             automationDenied = (errorNumber == -1743)
             return
         }
         automationDenied = false
-        guard let output else { return }
-        let parts = output.components(separatedBy: Self.fieldSeparator)
-        guard parts.count >= 9 else { return }
 
         // Don't let a poll that raced a shuffle toggle flip the button back.
-        if Date().timeIntervalSince(lastShuffleChange) > 2 { shuffleEnabled = parts[6] == "1" }
-        repeatMode = MusicRepeat(rawValue: parts[7].lowercased()) ?? .off
-        currentPlaylistName = parts[8]
+        if Date().timeIntervalSince(lastShuffleChange) > 2 { shuffleEnabled = snapshot.shuffle }
+        repeatMode = snapshot.repeatMode
+        currentPlaylistName = snapshot.playlist
 
-        let state = parts[0].lowercased()
-        if state == "stopped" {
+        if snapshot.state == "stopped" {
             isPlaying = false
             hasTrack = false
             return
         }
 
-        let newTitle = parts[1], newArtist = parts[2], newAlbum = parts[3]
-        syncedPosition = Self.number(parts[4])
+        syncedPosition = snapshot.position
         syncedAt = Date()
-        duration = Self.number(parts[5])
-        isPlaying = state.contains("playing") || state.contains("forward") || state.contains("rewind")
+        duration = snapshot.duration
+        isPlaying = snapshot.isPlaying
         hasTrack = true
-        title = newTitle; artist = newArtist; album = newAlbum
+        title = snapshot.title; artist = snapshot.artist; album = snapshot.album
 
-        let key = "\(newTitle)|\(newArtist)|\(newAlbum)"
+        let key = "\(chosen.rawValue)|\(snapshot.title)|\(snapshot.artist)|\(snapshot.album)"
         if key != trackKey {
             trackKey = key
             artwork = nil
-            fetchArtwork(for: key)
+            fetchArtwork(for: key, source: chosen, url: snapshot.artworkURL)
         }
     }
 
-    private static func number(_ text: String) -> Double {
+    /// Shows another running app in the Music tab. It stays there until a different app starts playing.
+    func selectSource(_ newSource: MusicSource) {
+        guard newSource != source, isAppRunning(newSource) else { return }
+        switchSource(to: newSource)
+        poll()
+    }
+
+    private func switchSource(to newSource: MusicSource) {
+        source = newSource
+        trackKey = ""
+        artwork = nil
+        lastShuffleChange = .distantPast
+        if !newSource.supportsLibrary { section = .nowPlaying }
+    }
+
+    private nonisolated static func number(_ text: String) -> Double {
         Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
     }
 
-    private func fetchArtwork(for key: String) {
+    private func fetchArtwork(for key: String, source: MusicSource, url: String) {
+        if source == .spotify {
+            fetchArtwork(for: key, from: url)
+            return
+        }
         let script = """
         tell application "Music"
             try
@@ -214,6 +374,18 @@ final class MusicController: ObservableObject {
                     self.artwork = data.flatMap { Self.image(from: $0) }
                 }
             }
+        }
+    }
+
+    /// Spotify hands out cover art as an `i.scdn.co` URL, sometimes plain http (blocked by ATS), so upgrade it.
+    private func fetchArtwork(for key: String, from urlString: String) {
+        guard var components = URLComponents(string: urlString), components.host != nil else { return }
+        if components.scheme == "http" { components.scheme = "https" }
+        guard let url = components.url else { return }
+        Task { [weak self] in
+            let data = try? await URLSession.shared.data(from: url).0
+            guard let self, self.trackKey == key else { return }
+            self.artwork = data.flatMap { NSImage(data: $0) }
         }
     }
 
@@ -236,8 +408,8 @@ final class MusicController: ObservableObject {
         command("set player position to \(seconds)")
     }
 
-    func openMusic() {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleID) else { return }
+    func open(_ app: MusicSource) {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
@@ -247,19 +419,31 @@ final class MusicController: ObservableObject {
     func setShuffle(_ enabled: Bool) {
         shuffleEnabled = enabled
         lastShuffleChange = Date()
-        command("set shuffle enabled to \(enabled ? "true" : "false")")
+        let value = enabled ? "true" : "false"
+        switch source {
+        case .appleMusic: command("set shuffle enabled to \(value)")
+        case .spotify: command("set shuffling to \(value)")
+        }
     }
 
+    /// Apple Music cycles off → all → one; Spotify's scripting only has repeat on or off.
     func cycleRepeat() {
-        let next = repeatMode.next
-        repeatMode = next
-        command("set song repeat to \(next.rawValue)")
+        switch source {
+        case .appleMusic:
+            let next = repeatMode.next
+            repeatMode = next
+            command("set song repeat to \(next.rawValue)")
+        case .spotify:
+            let on = repeatMode == .off
+            repeatMode = on ? .all : .off
+            command("set repeating to \(on ? "true" : "false")")
+        }
     }
 
     // MARK: Playlists
 
     func loadPlaylists() {
-        guard musicIsRunning() else { return }
+        guard isAppRunning(.appleMusic) else { return }
         isLoadingPlaylists = true
         let script = """
         tell application "Music"
@@ -297,7 +481,7 @@ final class MusicController: ObservableObject {
         let target = playlist.id == MusicPlaylist.libraryID
             ? "library playlist 1"
             : "(first user playlist whose persistent ID is \"\(Self.escape(playlist.id))\")"
-        command("play \(target)")
+        command("play \(target)", in: .appleMusic)
         showNowPlayingSoon()
     }
 
@@ -322,7 +506,7 @@ final class MusicController: ObservableObject {
     }
 
     func search(_ text: String) {
-        guard musicIsRunning() else { return }
+        guard isAppRunning(.appleMusic) else { return }
         searchToken += 1
         let token = searchToken
         isSearching = true
@@ -378,7 +562,7 @@ final class MusicController: ObservableObject {
         let source = song.playlistID == MusicPlaylist.libraryID
             ? "library playlist 1"
             : "(first user playlist whose persistent ID is \"\(Self.escape(song.playlistID))\")"
-        command("play (first track of \(source) whose persistent ID is \"\(Self.escape(song.id))\")")
+        command("play (first track of \(source) whose persistent ID is \"\(Self.escape(song.id))\")", in: .appleMusic)
         showNowPlayingSoon()
     }
 
@@ -410,9 +594,11 @@ final class MusicController: ObservableObject {
 
     // MARK: AppleScript helpers
 
-    private func command(_ body: String) {
-        guard musicIsRunning() else { return }
-        let script = "tell application \"Music\" to \(body)"
+    /// Sends a command to `app`, or to the current source when `app` is nil.
+    private func command(_ body: String, in app: MusicSource? = nil) {
+        let target = app ?? source
+        guard isAppRunning(target) else { return }
+        let script = "tell application \"\(target.scriptName)\" to \(body)"
         queue.async { [weak self] in
             _ = Self.run(script)
             DispatchQueue.main.async {

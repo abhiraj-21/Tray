@@ -37,7 +37,7 @@
     <key>NSRemindersUsageDescription</key>
     <string>Tray shows, adds and completes your Apple Reminders in the notch.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Tray controls Apple Music (play, pause, skip, scrub) and reads the current track.</string>
+    <string>Tray controls Apple Music and Spotify (play, pause, skip, scrub) and reads the current track.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Tray adjusts the volume of individual apps by routing their audio through a per-app volume control.</string>
     <key>NSDownloadsFolderUsageDescription</key>
