@@ -19,6 +19,12 @@ if CommandLine.arguments.contains("--calendar-test") {
     exit(MainActor.assumeIsolated { DevCalendarTest.run() })
 }
 
+if CommandLine.arguments.contains("--spotify-test") {
+    // Developer aid: verify Spotify links, sign-in helpers and work music rules, then exit.
+    Task { @MainActor in exit(await DevSpotifyTest.run()) }
+    application.run()
+}
+
 if let flag = CommandLine.arguments.firstIndex(of: "--music-test"),
    CommandLine.arguments.indices.contains(flag + 1) {
     // Developer aid: exercise the read-only Music search/playlist calls and print the results.

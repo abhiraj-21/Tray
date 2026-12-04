@@ -91,6 +91,8 @@ final class AppModel: ObservableObject {
     let mixer = AudioMixer()
     let tasks = TasksStore()
     let calendar = CalendarStore()
+    let spotify = SpotifyAccount()
+    let workMusic = WorkMusic()
     let habits = HabitStore()
     let pomodoro = PomodoroTimer()
     let shelf = ShelfStore()
@@ -109,6 +111,7 @@ final class AppModel: ObservableObject {
 
     func startServices() {
         music.start()
+        pomodoro.onWorkEvent = { [weak self] in self?.workMusic.handle($0) }
         habits.start()
         downloads.start()
         dock.start()

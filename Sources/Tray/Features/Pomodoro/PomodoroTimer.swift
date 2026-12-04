@@ -21,6 +21,9 @@ final class PomodoroTimer: ObservableObject {
     @Published private(set) var sessionTitle: String?
     private var sessionDuration: TimeInterval?
 
+    /// Reports work-session changes, so work music can follow the timer.
+    var onWorkEvent: ((WorkMusicState.Event) -> Void)?
+
     private var endDate = Date()
     private var timer: Timer?
 
@@ -56,13 +59,13 @@ final class PomodoroTimer: ObservableObject {
     // MARK: Controls
 
     func start() {
-        if phase == .idle {
+        let beginning = phase == .idle
+        if beginning {
             phase = .work
             remaining = TimeInterval(workMinutes * 60)
         }
-        endDate = Date().addingTimeInterval(remaining)
-        isRunning = true
-        startTicking()
+        run()
+        if phase == .work { onWorkEvent?(beginning ? .sessionBegan : .timerResumed) }
     }
 
     /// Replaces whatever is running with a single work session of the given length.
@@ -73,14 +76,14 @@ final class PomodoroTimer: ObservableObject {
         sessionDuration = duration
         phase = .work
         remaining = duration
-        start()
+        run()
+        onWorkEvent?(.sessionBegan)
     }
 
     func pause() {
-        remaining = max(0, endDate.timeIntervalSinceNow)
-        isRunning = false
-        timer?.invalidate()
-        timer = nil
+        let wasRunning = isRunning
+        halt()
+        if wasRunning && phase == .work { onWorkEvent?(.timerPaused) }
     }
 
     func toggle() {
@@ -88,11 +91,13 @@ final class PomodoroTimer: ObservableObject {
     }
 
     func reset() {
-        pause()
+        let wasActive = phase != .idle
+        halt()
         phase = .idle
         sessionTitle = nil
         sessionDuration = nil
         remaining = TimeInterval(workMinutes * 60)
+        if wasActive { onWorkEvent?(.sessionEnded) }
     }
 
     /// Re-syncs the idle display after the durations are edited.
@@ -101,6 +106,19 @@ final class PomodoroTimer: ObservableObject {
     }
 
     // MARK: Ticking
+
+    private func run() {
+        endDate = Date().addingTimeInterval(remaining)
+        isRunning = true
+        startTicking()
+    }
+
+    private func halt() {
+        if isRunning { remaining = max(0, endDate.timeIntervalSinceNow) }
+        isRunning = false
+        timer?.invalidate()
+        timer = nil
+    }
 
     private func startTicking() {
         timer?.invalidate()
@@ -136,6 +154,7 @@ final class PomodoroTimer: ObservableObject {
                                   message: "Rest for \(restMinutes) min — you earned it.",
                                   symbol: "cup.and.saucer.fill",
                                   tint: .green))
+            onWorkEvent?(.restBegan)
         case .rest:
             phase = .work
             remaining = TimeInterval(workMinutes * 60)
@@ -143,6 +162,7 @@ final class PomodoroTimer: ObservableObject {
                                   message: "Starting a \(workMinutes) min work session.",
                                   symbol: "flame.fill",
                                   tint: .red))
+            onWorkEvent?(.workBeganAfterRest)
         case .idle:
             return
         }

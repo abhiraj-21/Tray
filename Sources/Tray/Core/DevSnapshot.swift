@@ -48,6 +48,33 @@ enum DevSnapshot {
         model.showEventPrompt(nil)
         model.layout = .collapsed
 
+        let focusList = SpotifyPlaylist(name: "Deep Focus", uri: "spotify:playlist:a1")
+        let lists = [SpotifyPlaylist(name: "Lo-fi beats", uri: "spotify:playlist:a2"),
+                     SpotifyPlaylist(name: "Coding mix", uri: "spotify:playlist:a3"),
+                     SpotifyPlaylist(name: "Piano", uri: "spotify:playlist:a4")]
+        model.workMusic.setPreview(saved: [focusList], selected: focusList)
+        model.spotify.setPreview(playlists: lists, results: [], connected: false)
+        model.layout = .expanded
+        model.tab = .focus
+        model.pomodoro.startSession(title: "Write quarterly report", duration: 5400)
+        render(model, name: "focus-work-music", to: directory)
+        model.pomodoro.reset()
+        model.music.setPreview(source: .spotify)
+        model.tab = .music
+        model.spotify.showsAccount = true
+        render(model, name: "spotify-account", to: directory)
+        model.spotify.showsAccount = false
+        model.spotify.setPreview(playlists: lists, results: [], connected: true)
+        model.music.section = .playlists
+        render(model, name: "spotify-playlists", to: directory)
+        model.spotify.setPreview(playlists: lists, results: [
+            SpotifyTrack(uri: "spotify:track:t1", title: "Weightless", artist: "Marconi Union", album: "Weightless", albumURI: nil)
+        ], connected: true)
+        model.music.section = .search
+        render(model, name: "spotify-search", to: directory)
+        model.music.section = .nowPlaying
+        model.layout = .collapsed
+
         // Cat poses, large.
         let cats = HStack(spacing: 16) {
             ForEach([PetState.sleeping, .music, .focusing, .celebrating], id: \.self) { state in

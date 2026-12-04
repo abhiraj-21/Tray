@@ -71,7 +71,7 @@ enum MusicSource: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Only Apple Music exposes its library and playlists to AppleScript; Spotify gets Now Playing only.
+    /// Only Apple Music exposes its library and playlists to AppleScript; Spotify's come from its Web API.
     var supportsLibrary: Bool { self == .appleMusic }
 }
 
@@ -345,7 +345,7 @@ final class MusicController: ObservableObject {
         trackKey = ""
         artwork = nil
         lastShuffleChange = .distantPast
-        if !newSource.supportsLibrary { section = .nowPlaying }
+        section = .nowPlaying
     }
 
     private nonisolated static func number(_ text: String) -> Double {
@@ -411,6 +411,69 @@ final class MusicController: ObservableObject {
     func open(_ app: MusicSource) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    // MARK: Starting Spotify
+
+    /// Bumped by every play or pause request, so a slow launch never overrides a newer one.
+    private var spotifyRequest = 0
+
+    /// Plays a Spotify URI (or resumes when `uri` is nil), opening Spotify in the background if needed.
+    func playSpotify(_ uri: String?, in context: String? = nil, onFailure: ((String) -> Void)? = nil) {
+        guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MusicSource.spotify.bundleID) else {
+            onFailure?("Spotify isn't installed.")
+            return
+        }
+        let action: String
+        if let uri {
+            guard SpotifyLink.isSafe(uri) else { return }
+            let inContext = context.flatMap { SpotifyLink.isSafe($0) ? " in context \"\($0)\"" : nil } ?? ""
+            action = "play track \"\(uri)\"\(inContext)"
+        } else {
+            action = "play"
+        }
+        spotifyRequest += 1
+        let request = spotifyRequest
+
+        Task {
+            let wasRunning = isAppRunning(.spotify)
+            if !wasRunning {
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.activates = false
+                _ = try? await NSWorkspace.shared.openApplication(at: appURL, configuration: configuration)
+            }
+            // A freshly launched Spotify ignores commands for a few seconds, so check and retry.
+            for _ in 0..<10 {
+                guard request == spotifyRequest else { return }
+                if isAppRunning(.spotify) {
+                    let errorNumber = await perform("tell application \"Spotify\" to \(action)").1
+                    if errorNumber == -1743 {
+                        onFailure?("Allow Tray to control Spotify in System Settings → Privacy & Security → Automation.")
+                        return
+                    }
+                    if errorNumber == nil {
+                        if wasRunning { poll(); return }
+                        try? await Task.sleep(nanoseconds: 1_500_000_000)
+                        guard request == spotifyRequest else { return }
+                        let state = await perform("tell application \"Spotify\" to return (player state is playing) as text").0
+                        if state == "true" { poll(); return }
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            if request == spotifyRequest { onFailure?("Spotify didn't start playing.") }
+        }
+    }
+
+    func pauseSpotify() {
+        spotifyRequest += 1
+        command("pause", in: .spotify)
+    }
+
+    private func perform(_ script: String) async -> (String?, Int?) {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: Self.run(script)) }
+        }
     }
 
     // MARK: Shuffle / repeat
@@ -566,7 +629,7 @@ final class MusicController: ObservableObject {
         showNowPlayingSoon()
     }
 
-    private func showNowPlayingSoon() {
+    func showNowPlayingSoon() {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000)
             self?.section = .nowPlaying
@@ -575,7 +638,8 @@ final class MusicController: ObservableObject {
 
     // MARK: Previews (developer aid for `--snapshot`)
 
-    func setPreview() {
+    func setPreview(source previewSource: MusicSource = .appleMusic) {
+        source = previewSource
         isRunning = true; hasTrack = true; isPlaying = true
         title = "Vishay Khatam"; artist = "Naam Sujal & Aditya Pushkarna"; album = "MTV Hustle 4"
         duration = 200; syncedPosition = 64

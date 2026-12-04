@@ -6,37 +6,25 @@ struct PomodoroView: View {
     private var tint: Color { timer.phase == .rest ? .green : .red }
 
     var body: some View {
-        HStack(spacing: 28) {
-            ZStack {
-                Circle().stroke(Color.white.opacity(0.12), lineWidth: 9)
-                Circle()
-                    .trim(from: 0, to: timer.phase == .idle ? 0 : timer.progress)
-                    .stroke(tint, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 0.25), value: timer.progress)
-                VStack(spacing: 2) {
-                    Text(timer.timeString)
-                        .font(.system(size: 30, weight: .semibold, design: .rounded).monospacedDigit())
-                    Text(label)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.55))
-                        .textCase(.uppercase)
-                }
-            }
-            .frame(width: 150, height: 150)
-
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 12) {
+                ring
+                HStack(spacing: 8) {
                     Button(timer.isRunning ? "Pause" : (timer.phase == .idle ? "Start" : "Resume")) {
                         timer.toggle()
                     }
                     .buttonStyle(PillButtonStyle(tint: tint, filled: true))
 
-                    Button("Reset") { timer.reset() }
+                    Button(timer.sessionTitle == nil ? "Reset" : "End") { timer.reset() }
                         .buttonStyle(PillButtonStyle())
                         .disabled(timer.phase == .idle)
                 }
+                .fixedSize()
+            }
+            .frame(width: 144)
+            .frame(maxHeight: .infinity)
 
+            VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 8) {
                     stepper("Work", value: $timer.workMinutes, range: 1...240)
                     stepper("Rest", value: $timer.restMinutes, range: 1...120)
@@ -54,7 +42,31 @@ struct PomodoroView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.5))
             }
+            .frame(maxHeight: .infinity)
+
+            WorkMusicCard()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private var ring: some View {
+        ZStack {
+            Circle().stroke(Color.white.opacity(0.12), lineWidth: 9)
+            Circle()
+                .trim(from: 0, to: timer.phase == .idle ? 0 : timer.progress)
+                .stroke(tint, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.linear(duration: 0.25), value: timer.progress)
+            VStack(spacing: 2) {
+                Text(timer.timeString)
+                    .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
+                Text(label)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .textCase(.uppercase)
+            }
+        }
+        .frame(width: 130, height: 130)
     }
 
     private var label: String {
