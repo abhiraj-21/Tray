@@ -59,7 +59,8 @@ final class ShelfStore: ObservableObject {
         var loaded: [(ShelfItem, Date)] = []
         for folder in folders {
             guard let id = UUID(uuidString: folder.lastPathComponent),
-                  let file = (try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?.first
+                  let file = (try? fileManager.contentsOfDirectory(
+                    at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]))?.first
             else { continue }
             let date = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             loaded.append((ShelfItem(id: id, url: file), date))

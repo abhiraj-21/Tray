@@ -39,34 +39,97 @@ private struct ShelfTile: View {
     @State private var hovering = false
 
     var body: some View {
-        VStack(spacing: 5) {
-            ZStack(alignment: .topTrailing) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: 5) {
+                Image(nsImage: icon)
                     .resizable()
                     .frame(width: 52, height: 52)
-                if hovering {
-                    Button { shelf.remove(item) } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.white, .black.opacity(0.7))
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: 6, y: -6)
-                }
+                Text(item.name)
+                    .font(.system(size: 10))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 74)
             }
-            Text(item.name)
-                .font(.system(size: 10))
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .frame(width: 74)
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(Color.white.opacity(hovering ? 0.14 : 0.07)))
+            // Native AppKit drag source (see FileDragSource) — drag out, double-click to reveal.
+            .overlay(FileDragSource(url: item.url, icon: icon, iconSize: 52, topInset: 8,
+                                    onDoubleClick: { shelf.reveal(item) }))
+
+            if hovering {
+                Button { shelf.remove(item) } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.white, .black.opacity(0.7))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+                .padding(.trailing, 13)
+            }
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
-            .fill(Color.white.opacity(hovering ? 0.14 : 0.07)))
         .onHover { hovering = $0 }
-        .onDrag {
-            NSItemProvider(contentsOf: item.url) ?? NSItemProvider(object: item.url as NSURL)
-        }
-        .onTapGesture(count: 2) { shelf.reveal(item) }
         .help("Drag into another app or Finder · double-click to reveal")
+    }
+
+    private var icon: NSImage { NSWorkspace.shared.icon(forFile: item.url.path) }
+}
+
+/// Drags the file out as a plain file-URL pasteboard item, exactly like Finder does.
+///
+/// SwiftUI's `onDrag` wraps files in an `NSItemProvider`, which sandboxed receivers such as WhatsApp
+/// can't open (they report "This document cannot be shared"). AppKit's own file-URL pasteboard writer
+/// lets the system grant the receiving app access to the file, so every file type works.
+private struct FileDragSource: NSViewRepresentable {
+    let url: URL
+    let icon: NSImage
+    let iconSize: CGFloat
+    let topInset: CGFloat
+    let onDoubleClick: () -> Void
+
+    func makeNSView(context: Context) -> DragView { DragView() }
+
+    func updateNSView(_ view: DragView, context: Context) {
+        view.url = url
+        view.icon = icon
+        view.iconSize = iconSize
+        view.topInset = topInset
+        view.onDoubleClick = onDoubleClick
+    }
+
+    final class DragView: NSView, NSDraggingSource {
+        var url: URL?
+        var icon: NSImage?
+        var iconSize: CGFloat = 52
+        var topInset: CGFloat = 8
+        var onDoubleClick: () -> Void = {}
+
+        private var mouseDownPoint: NSPoint?
+        private var didDrag = false
+
+        override var isFlipped: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            mouseDownPoint = convert(event.locationInWindow, from: nil)
+            didDrag = false
+            if event.clickCount == 2 { onDoubleClick() }
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard !didDrag, let start = mouseDownPoint, let url else { return }
+            let point = convert(event.locationInWindow, from: nil)
+            guard hypot(point.x - start.x, point.y - start.y) > 3 else { return }
+            didDrag = true
+
+            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+            let frame = NSRect(x: (bounds.width - iconSize) / 2, y: topInset, width: iconSize, height: iconSize)
+            item.setDraggingFrame(frame, contents: icon)
+            beginDraggingSession(with: [item], event: event, source: self)
+        }
+
+        func draggingSession(_ session: NSDraggingSession,
+                             sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+            context == .outsideApplication ? [.copy, .generic] : .copy
+        }
     }
 }
