@@ -38,8 +38,8 @@ struct PomodoroView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    stepper("Work", value: $timer.workMinutes, range: 1...120)
-                    stepper("Rest", value: $timer.restMinutes, range: 1...60)
+                    stepper("Work", value: $timer.workMinutes, range: 1...240)
+                    stepper("Rest", value: $timer.restMinutes, range: 1...120)
                 }
                 .card()
 
@@ -59,17 +59,55 @@ struct PomodoroView: View {
     }
 
     private func stepper(_ name: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
-        Stepper(value: value, in: range) {
-            HStack {
-                Text(name).font(.system(size: 12))
-                Spacer()
-                Text("\(value.wrappedValue) min")
-                    .font(.system(size: 12).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.7))
-            }
+        HStack(spacing: 6) {
+            Text(name).font(.system(size: 12))
+            Spacer()
+            MinutesField(value: value, range: range)
+            Text("min")
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.7))
+            Stepper("", value: value, in: range)
+                .labelsHidden()
         }
-        .frame(width: 190)
+        .frame(width: 210)
         .disabled(timer.isRunning)
         .onChange(of: value.wrappedValue) { _, _ in timer.durationsChanged() }
+    }
+}
+
+/// Editable minutes field: type any value, committed (and clamped) on Return or when focus leaves.
+private struct MinutesField: View {
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $text)
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(.trailing)
+            .font(.system(size: 12).monospacedDigit())
+            .frame(width: 36)
+            .padding(.vertical, 3)
+            .padding(.horizontal, 5)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.white.opacity(focused ? 0.18 : 0.08)))
+            .focused($focused)
+            .onAppear { text = String(value) }
+            .onSubmit { commit() }
+            .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
+            .onChange(of: value) { _, newValue in if !focused { text = String(newValue) } }
+            .onChange(of: text) { _, newText in
+                let digits = newText.filter(\.isNumber)
+                if digits != newText { text = String(digits.prefix(3)) }
+            }
+    }
+
+    private func commit() {
+        if let typed = Int(text) {
+            value = min(range.upperBound, max(range.lowerBound, typed))
+        }
+        text = String(value)
     }
 }
