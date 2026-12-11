@@ -4,6 +4,12 @@ struct TasksView: View {
     @ObservedObject var store: TasksStore
     @State private var mode: Mode = .reminders
     @State private var draft = ""
+    // Drag-to-reorder state for the to-do list.
+    @State private var draggingID: UUID?
+    @State private var dragOffset: CGFloat = 0
+    @State private var dragConsumed: CGFloat = 0
+    @State private var rowPitch: CGFloat = 32
+    @State private var hoveredID: UUID?
 
     enum Mode: String, CaseIterable, Identifiable {
         case reminders = "Reminders"
@@ -88,12 +94,13 @@ struct TasksView: View {
         } else {
             VStack(spacing: 4) {
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(spacing: 4) {
+                    // A plain VStack (not lazy) so the dragged row can float above its neighbours.
+                    VStack(spacing: 4) {
                         ForEach(store.todos) { todo in
-                            row(title: todo.title, subtitle: nil, done: todo.done) { store.toggle(todo) }
-                                .contextMenu { Button("Delete") { store.delete(todo) } }
+                            todoRow(todo)
                         }
                     }
+                    .coordinateSpace(name: "todoList")
                 }
                 if store.todos.contains(where: \.done) {
                     Button("Clear completed") { store.clearDone() }
@@ -103,6 +110,70 @@ struct TasksView: View {
                 }
             }
         }
+    }
+
+    private func todoRow(_ todo: TodoItem) -> some View {
+        let dragging = draggingID == todo.id
+        let sectionSize = store.todos.filter { $0.done == todo.done }.count
+        let index = store.todos.firstIndex { $0.id == todo.id } ?? 0
+        return row(title: todo.title, subtitle: nil, done: todo.done) {
+            withAnimation(AppModel.spring) { store.toggle(todo) }
+        }
+        .overlay(alignment: .trailing) {
+            if sectionSize > 1 && (hoveredID == todo.id || dragging) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .padding(.trailing, 10)
+                    .allowsHitTesting(false)
+            }
+        }
+        .background(GeometryReader { proxy in
+            Color.clear.onAppear { rowPitch = proxy.size.height + 4 }
+        })
+        .scaleEffect(dragging ? 1.02 : 1)
+        .shadow(color: .black.opacity(dragging ? 0.5 : 0), radius: 6, y: 2)
+        .offset(y: dragging ? dragOffset : 0)
+        .zIndex(dragging ? 1 : 0)
+        // The dragged row follows the pointer exactly; only its neighbours animate into place.
+        .transaction { if dragging { $0.animation = nil } }
+        .onHover { inside in
+            if inside { hoveredID = todo.id } else if hoveredID == todo.id { hoveredID = nil }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 4, coordinateSpace: .named("todoList"))
+                .onChanged { value in dragChanged(todo, translation: value.translation.height) }
+                .onEnded { _ in
+                    withAnimation(AppModel.spring) {
+                        draggingID = nil
+                        dragOffset = 0
+                    }
+                    dragConsumed = 0
+                }
+        )
+        .contextMenu {
+            if !todo.done && index > 0 {
+                Button("Move to Top") { withAnimation(AppModel.spring) { store.moveToTop(todo) } }
+            }
+            Button("Delete") { store.delete(todo) }
+        }
+    }
+
+    /// Reorders live while dragging: each time the row passes half a neighbour, it swaps places.
+    /// The store keeps the move within the row's section, so completed items stay below open ones.
+    private func dragChanged(_ todo: TodoItem, translation: CGFloat) {
+        if draggingID != todo.id {
+            draggingID = todo.id
+            dragConsumed = 0
+        }
+        let steps = Int(((translation - dragConsumed) / rowPitch).rounded())
+        if steps != 0, let from = store.todos.firstIndex(where: { $0.id == todo.id }) {
+            withAnimation(AppModel.spring) { store.move(todo, to: from + steps) }
+            if let to = store.todos.firstIndex(where: { $0.id == todo.id }) {
+                dragConsumed += CGFloat(to - from) * rowPitch
+            }
+        }
+        dragOffset = translation - dragConsumed
     }
 
     private func row(title: String, subtitle: String?, done: Bool, toggle: @escaping () -> Void) -> some View {

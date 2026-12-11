@@ -4,6 +4,10 @@ A modular macOS notch utility. Tray turns the MacBook notch into a Dynamic Islan
 
 Built with **Swift, SwiftUI and AppKit** as a plain **Swift Package** — no Xcode project, no Xcode install required.
 
+## What's new in v1.1.1
+
+- **Reorder quick to-dos:** drag a to-do up or down to put the important ones first, or right-click and choose **Move to Top**. Completed to-dos always stay below the ones still to do.
+
 ## What's new in v1.1.0
 
 - **Calendar reminders** for Apple and Google events, with **Start Working**, **In 5 min** and **Skip**. Start Working runs a focus session as long as the event.
@@ -18,7 +22,7 @@ Built with **Swift, SwiftUI and AppKit** as a plain **Swift Package** — no Xco
 | --- | --- |
 | **Music** | Works with **Apple Music** and **Spotify**: the tab follows whichever app most recently started playing, and when both are open a picker switches between them. Three views for Apple Music. **Now Playing:** artwork, title, artist, album, the playlist it's from, progress scrubbing, play/pause, next, previous, plus shuffle and repeat buttons. **Search:** type to search your library and every playlist, click a result to play it (it plays inside the playlist it was found in, so the sequence continues from there). **Playlists:** pick a playlist to play it, with a **In order / Shuffle** switch that sets how it plays. Spotify gets Now Playing with the same controls (repeat is on/off only), plus **Search** (songs) and **Playlists** once you [connect your account](#spotify-account). |
 | **Volume Mixer** | Lists apps that are playing audio and gives each its own volume slider and mute toggle (CoreAudio process taps, macOS 14.4+). |
-| **Tasks** | Apple Reminders via EventKit (view, check off, add) plus a quick local to-do list saved as JSON. |
+| **Tasks** | Apple Reminders via EventKit (view, check off, add) plus a quick local to-do list saved as JSON. Drag to-dos to reorder them (or right-click → **Move to Top**); completed ones always stay below open ones. |
 | **Calendar** | Reminds you of timed events from your **Apple** and **Google** calendars (choose All, Apple or Google, and tick individual calendars), at the start or 5 / 10 min before. The reminder stays on the notch until you pick **Start Working** (runs a focus session as long as the event), **In 5 min** (reminds you again) or **Skip**. All-day, cancelled and declined events are ignored. |
 | **Habit Nudges** | Custom recurring reminders — interval based ("Drink water" every 35 min) or time based ("Go to gym" daily at 16:00). Choose **which weekdays** each one runs, set global **quiet hours** (e.g. 22:00–07:00, crossing midnight is fine) during which nudges stay silent, and **snooze** a nudge for 10 min, 30 min or 1 h right from its banner (a snoozed nudge returns when the snooze ends, waiting out quiet hours if needed). Pick an emoji for each nudge. Shown as a banner on the notch; dismiss with a click or swipe. |
 | **Focus Timer** | Pomodoro with configurable work/rest minutes (type them or use the steppers), start/pause/reset, automatic work ↔ rest transitions and a progress ring on the collapsed notch. **Work music:** Spotify starts when a work session starts and pauses when the timer pauses, rests or ends. Choose a playlist (also mid-session, which switches right away), or press Stop. Add playlists with **Paste Link**, or sign in to list yours; turn off **Play when I start working** if you don't want it. |
@@ -85,7 +89,7 @@ open Tray.app
 
 Tray is an "accessory" app: it has no Dock icon. Use its menu bar item (top right) to open Tray, jump to Settings or quit.
 
-Developer aids: `swift run Tray --spotify-test` verifies Spotify link parsing, sign-in helpers and the work music rules, `swift run Tray --calendar-test` verifies the event reminder rules and calendar sessions, `swift run Tray --habit-test` verifies the habit scheduling rules (weekdays, quiet hours, snooze) against fixed dates, `swift run Tray --music-test <query>` runs the read-only Music search and playlist calls against the running Music app and prints which player (Apple Music or Spotify) the tab is following, `swift run Tray --snapshot <folder>` renders the collapsed notch and every tab to PNG files without needing any screen-recording permission, and `swift run Tray --watch-downloads <folder>` prints the live progress values the notch bar is bound to (set `TRAY_DOWNLOADS_DIR` to point the app at another folder for testing).
+Developer aids: `swift run Tray --todo-test` verifies the to-do ordering rules (completed items stay below open ones), `swift run Tray --spotify-test` verifies Spotify link parsing, sign-in helpers and the work music rules, `swift run Tray --calendar-test` verifies the event reminder rules and calendar sessions, `swift run Tray --habit-test` verifies the habit scheduling rules (weekdays, quiet hours, snooze) against fixed dates, `swift run Tray --music-test <query>` runs the read-only Music search and playlist calls against the running Music app and prints which player (Apple Music or Spotify) the tab is following, `swift run Tray --snapshot <folder>` renders the collapsed notch and every tab to PNG files without needing any screen-recording permission, and `swift run Tray --watch-downloads <folder>` prints the live progress values the notch bar is bound to (set `TRAY_DOWNLOADS_DIR` to point the app at another folder for testing).
 
 ## Privacy permissions
 
@@ -144,7 +148,7 @@ Sources/Tray/
 
 ## Releasing
 
-`.dmg` files are not committed. Build one with `./build_app.sh` (the version defaults to the current release, 1.1.0) and attach it to a GitHub Release.
+`.dmg` files are not committed. Build one with `./build_app.sh` (the version defaults to the current release, 1.1.1) and attach it to a GitHub Release.
 
 ## Limitations
 

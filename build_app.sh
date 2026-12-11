@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP_NAME="Tray"
-VERSION="${VERSION:-1.1.0}"
+VERSION="${VERSION:-1.1.1}"
 BUILD_NUMBER="${BUILD_NUMBER:-$(date +%Y%m%d%H%M)}"
 MAKE_DMG=1
 [[ "${1:-}" == "--no-dmg" ]] && MAKE_DMG=0

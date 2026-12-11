@@ -14,6 +14,46 @@ struct TodoItem: Identifiable, Codable, Equatable {
     var done = false
 }
 
+/// Ordering rules for the local to-do list: open items always come before completed ones, and the
+/// user can reorder items only within their own section.
+enum TodoOrder {
+    /// Stable partition: open items first, then completed, each keeping its relative order.
+    static func normalized(_ todos: [TodoItem]) -> [TodoItem] {
+        todos.filter { !$0.done } + todos.filter(\.done)
+    }
+
+    /// The index range an item may occupy, given whether it is done (assumes `todos` is normalized).
+    static func section(for done: Bool, in todos: [TodoItem]) -> ClosedRange<Int> {
+        let openCount = todos.filter { !$0.done }.count
+        return done ? openCount...max(openCount, todos.count - 1) : 0...max(0, openCount - 1)
+    }
+
+    /// Moves the item to `target`, clamped to its own section so completed items never rise above
+    /// open ones (or open items sink below completed ones).
+    static func moved(_ todos: [TodoItem], id: UUID, to target: Int) -> [TodoItem] {
+        var result = normalized(todos)
+        guard let from = result.firstIndex(where: { $0.id == id }) else { return result }
+        let range = section(for: result[from].done, in: result)
+        let to = min(max(target, range.lowerBound), range.upperBound)
+        guard to != from else { return result }
+        let item = result.remove(at: from)
+        result.insert(item, at: to)
+        return result
+    }
+
+    /// Flips the item's done state. A completed item goes to the top of the completed section;
+    /// a reopened item goes to the bottom of the open section.
+    static func toggled(_ todos: [TodoItem], id: UUID) -> [TodoItem] {
+        var result = normalized(todos)
+        guard let from = result.firstIndex(where: { $0.id == id }) else { return result }
+        var item = result.remove(at: from)
+        item.done.toggle()
+        let openCount = result.filter { !$0.done }.count
+        result.insert(item, at: openCount)
+        return result
+    }
+}
+
 /// Apple Reminders (EventKit) plus a lightweight local to-do list stored as JSON.
 @MainActor
 final class TasksStore: ObservableObject {
@@ -128,9 +168,18 @@ final class TasksStore: ObservableObject {
     }
 
     func toggle(_ todo: TodoItem) {
-        guard let index = todos.firstIndex(where: { $0.id == todo.id }) else { return }
-        todos[index].done.toggle()
-        if todos[index].done { AppModel.shared.celebrate() }
+        todos = TodoOrder.toggled(todos, id: todo.id)
+        if todos.first(where: { $0.id == todo.id })?.done == true { AppModel.shared.celebrate() }
+    }
+
+    /// Moves a to-do to `index`, staying within its section (open items above completed ones).
+    func move(_ todo: TodoItem, to index: Int) {
+        let reordered = TodoOrder.moved(todos, id: todo.id, to: index)
+        if reordered != todos { todos = reordered }
+    }
+
+    func moveToTop(_ todo: TodoItem) {
+        move(todo, to: 0)
     }
 
     func delete(_ todo: TodoItem) {
@@ -144,7 +193,8 @@ final class TasksStore: ObservableObject {
     private func loadTodos() {
         guard let data = try? Data(contentsOf: AppPaths.todos),
               let decoded = try? JSONDecoder().decode([TodoItem].self, from: data) else { return }
-        todos = decoded
+        // Lists saved before reordering existed may have completed items mixed in.
+        todos = TodoOrder.normalized(decoded)
     }
 
     private func saveTodos() {

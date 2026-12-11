@@ -14,6 +14,11 @@ if CommandLine.arguments.contains("--habit-test") {
     exit(DevHabitTest.run())
 }
 
+if CommandLine.arguments.contains("--todo-test") {
+    // Developer aid: verify the to-do ordering rules and exit.
+    exit(DevTodoTest.run())
+}
+
 if CommandLine.arguments.contains("--calendar-test") {
     // Developer aid: verify the event reminder rules and exit.
     exit(MainActor.assumeIsolated { DevCalendarTest.run() })
